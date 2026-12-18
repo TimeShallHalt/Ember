@@ -30,6 +30,7 @@ import { app, dialog } from 'electron'
 import { libraryManagerMap } from '../storeManagers'
 import { getMainWindow } from '../main_window'
 import { launchEventCallback } from '../launcher'
+import { setUpdateRestarting } from '../updates/restart'
 
 // Mock electron modules
 jest.mock('electron', () => ({
@@ -231,6 +232,41 @@ describe('protocol.ts --no-gui behavior', () => {
         skipVersionCheck: false
       })
       expect(app.quit).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('update restart', () => {
+    afterEach(() => setUpdateRestarting(false))
+
+    test('ignores new tray and protocol requests during handoff', async () => {
+      const lookup = jest.spyOn(libraryManagerMap.legendary, 'getGame')
+      setUpdateRestarting(true)
+      await handleProtocol(['ember://launch?appName=test-game'])
+      expect(lookup).not.toHaveBeenCalled()
+      expect(launchEventCallback).not.toHaveBeenCalled()
+    })
+
+    test('rechecks before hiding the window and launching', async () => {
+      mockGameInfo.is_installed = true
+      const request = handleProtocol(['ember://launch/test-game?gui=no'])
+      setUpdateRestarting(true)
+      await request
+      expect(mockMainWindow.hide).not.toHaveBeenCalled()
+      expect(launchEventCallback).not.toHaveBeenCalled()
+    })
+
+    test('ignores an open install prompt once handoff begins', async () => {
+      mockGameInfo.is_installed = false
+      const prompt = jest
+        .spyOn(dialog, 'showMessageBox')
+        .mockImplementationOnce(() => {
+          setUpdateRestarting(true)
+          return Promise.resolve({ response: 0, checkboxChecked: false })
+        })
+      await handleProtocol(['ember://launch/test-game?gui=no'])
+      expect(prompt).toHaveBeenCalled()
+      expect(mockMainWindow.show).not.toHaveBeenCalled()
+      expect(mockMainWindow.webContents.loadURL).not.toHaveBeenCalled()
     })
   })
 

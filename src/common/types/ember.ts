@@ -243,6 +243,8 @@ export type DownloadAction =
   | 'retry'
   | 'open'
 export type NativeAction =
+  | 'refresh-database'
+  | 'restart-update'
   | 'import-detection'
   | 'remove-detection'
   | 'open-config'
@@ -265,7 +267,33 @@ export interface NativeInfo {
   platform: string
 }
 
+export interface AppUpdateState {
+  phase:
+    | 'idle'
+    | 'checking'
+    | 'current'
+    | 'downloading'
+    | 'ready'
+    | 'installing'
+    | 'unsupported'
+    | 'error'
+  version?: string
+  percent?: number
+  message?: string
+  checkedAt?: number
+}
+
+export interface DatabaseUpdateState {
+  phase: 'idle' | 'checking' | 'downloading' | 'current' | 'disabled' | 'error'
+  checkedAt?: number
+  updatedAt?: number
+  count?: number
+  message?: string
+}
+
 export interface EmberSnapshot {
+  appUpdate?: AppUpdateState
+  databaseUpdate?: DatabaseUpdateState
   accounts: Account[]
   games: GameSummary[]
   entries: LibraryEntry[]

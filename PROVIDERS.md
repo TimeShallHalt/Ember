@@ -25,17 +25,27 @@ The pinned release has no itch.io or Humble account manager. Their reserved IDs 
 
 Ember can enrich an existing local entry without changing its title, game ID, launch settings, ownership, collections or play history. The main process applies a display overlay in [localMetadata.ts](src/backend/providers/localMetadata.ts). Import and launch remain available while a lookup is pending or offline.
 
-1. The offline [identity resolver](src/backend/providers/localIdentity.ts) compares the installation folder and executable suffix with the bundled [Ludusavi index](https://github.com/mtkennerly/ludusavi-manifest/tree/c9b4bd461eabb9d153d082c86f1d845ae76f97d3). A unique pair identifies a public Steam app ID without a remote title search. The resolver ignores ambiguous pairs and never executes index data.
-2. An optional, locally imported Discord-format list can supply a game title for a recognized executable. The built-in folder and executable pair takes priority. Other games fall back to their [cleaned display title](src/backend/providers/localMatch.ts). Ember does not send installation paths or read executable contents.
+1. The offline [identity resolver](src/backend/providers/localIdentity.ts) compares the installation folder and executable suffix with the latest verified [game database](#game-database-updates). A unique pair identifies a public Steam app ID without a remote title search. The resolver ignores ambiguous pairs and never executes index data.
+2. If the database has no unique match, an optional local list can supply a game title for a recognized executable. Other games fall back to their [cleaned display title](src/backend/providers/localMatch.ts). Ember does not send installation paths or read executable contents.
 3. For a title search, Ember requests the US English [Steam](https://store.steampowered.com/) and [GOG](https://www.gog.com/) catalogs. An automatic match requires a unique normalized title within the preferred store. Steam takes priority when both stores list the title. Unsupported or ambiguous matches can be corrected in **Game information**. Manual choices are limited to results the main process returned for that entry.
 4. A confirmed Steam ID can retrieve [Valve compatibility ratings](https://partner.steamgames.com/doc/steamhardware/compat), [ProtonDB community reports](https://www.protondb.com/) and [IGN identifiers](https://www.wikidata.org/wiki/Property:P5385) and review scores from [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing). For scores Ember prefers PC reviews, then unqualified reviews. It omits conflicting or missing scores. No IGN article text is copied.
 5. Native Linux releases, SteamOS compatibility, Steam Deck status and ProtonDB ratings are separate signals. [Steam disclosures](https://partner.steamgames.com/doc/store/review_process) and [GOG's DRM-free policy](https://www.gog.com/en/about_gog) describe the listed edition only. Missing information stays unknown. Ember does not infer the protection of an installed binary.
 
-Automatic requests run one game at a time with at least 1.6 seconds between starts. The [cache](src/backend/providers/localCache.ts) stores validated records by hashed local ID under `providers/local` in Ember's profile. Saved matches work offline. On library refresh, entries older than 24 hours become eligible for a new request. A failure preserves the last good match. Turning off **Look up local game info** stops requests. **Remove match** prevents automatic rematching until the user refreshes that game or chooses a result.
+Automatic catalog requests run one game at a time with at least 1.6 seconds between starts. The [cache](src/backend/providers/localCache.ts) stores validated records by hashed local ID under `providers/local` in Ember's profile. Saved matches work offline. On library refresh, entries older than 24 hours become eligible for a new request. A failure preserves the last good match. **Remove match** prevents automatic rematching until the user refreshes that game or chooses a result.
+
+### Game database updates
+
+Ember ships with an index derived from a [pinned Ludusavi catalog](https://github.com/mtkennerly/ludusavi-manifest/tree/c9b4bd461eabb9d153d082c86f1d845ae76f97d3) under the [MIT license](public/licenses/ludusavi.LICENSE). No account or JSON import is required.
+
+While online, the [scheduler](src/backend/updates/gameDatabase.ts) checks for a new revision 30 seconds after startup if due, then every 24 hours. It retries a failed refresh after one hour. **Settings → Integrations → Game database** shows the entry count and last check. Choose **Refresh database** to check immediately. Turning off **Look up local game info** stops both database refreshes and online catalog lookups. [Launcher updates](UPDATES.md) run independently.
+
+The [source client](src/backend/updates/databaseSource.ts) asks GitHub for the revision of `data/steam-game-cache.yaml` on the Ludusavi manifest’s `master` branch. This request sends no local game list or credentials. When the revision changes, Ember downloads that exact blob. A [worker](src/backend/updates/databaseWorker.ts) verifies its byte count and Git blob ID before the [parser](meta/lib/ember-index.cjs) extracts public app IDs, install folder names and relative executable names.
+
+The [database cache](src/backend/updates/databaseCache.ts) stores the verified index and check times under `updates/` in Ember’s profile. A refresh replaces the active index only after validation. A failed refresh leaves the current lookup available. If a saved index is unreadable at startup, Ember uses the bundled copy.
 
 ### Optional Discord-format detection list
 
-Under **Settings → Integrations → Game detection list**, choose **Import JSON** and select a local UTF-8 JSON array up to 20 MiB that you are authorized to use. An example with fictional data follows.
+To supplement the automatic database with your own list, choose **Settings → Integrations → Game detection list → Import JSON**. Select a local UTF-8 JSON array up to 20 MiB that you are authorized to use. An example with fictional data follows.
 
 ```json
 [
@@ -114,4 +124,4 @@ With the official client in place, import this factory into `official.ts` and ca
 
 ## Testing
 
-Run `pnpm exec jest --runInBand src/backend/providers` to exercise registry isolation, normalization, checkout URL validation, queue lifecycle, native validation and Steam behavior. These tests use local fixtures and mocks. Verify interactive sign-in and checkout separately with an authorized account.
+Run `pnpm exec jest --runInBand src/backend/providers src/backend/updates` to exercise registry isolation, normalization, checkout URL validation, queue lifecycle, native validation, Steam behavior and update checks. These tests use local fixtures and mocks. Verify interactive sign-in and checkout separately with an authorized account.

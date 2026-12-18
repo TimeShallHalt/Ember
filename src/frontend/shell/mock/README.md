@@ -20,6 +20,12 @@ Open [Stardew Valley](http://127.0.0.1:5173/?demo=all#/store/local/413150) for t
 
 The [local information fixtures](./localInfo.ts) simulate store disclosures and compatibility reports. They never inspect an executable, contact a public database or determine what protection exists in a local file. Changing the lookup preference under **Settings** in **Integrations** affects newly added games. Existing matches remain visible.
 
+## Update preview
+
+In [About](http://127.0.0.1:5173/?demo=clean#/settings/about), select **Check now** to watch simulated progress. The sidebar offers **Restart to update** once the download is ready. Try a [ready update](http://127.0.0.1:5173/?demo=clean&update=ready#/) with an idle queue, a [blocked restart](http://127.0.0.1:5173/?demo=all&update=ready#/downloads) during a transfer, or a [failed check](http://127.0.0.1:5173/?demo=clean&update=error#/settings/about) to test retry.
+
+In [Integrations](http://127.0.0.1:5173/?demo=clean#/settings/integrations?focus=gameDatabase), select **Refresh database** to preview an updated game index. These [simulations](./updates.ts) only change the page's in-memory state. Reloading resets the sample updates. The preview never downloads an installer or restarts a program.
+
 ## Sources and scope
 
 - [catalog.ts](./catalog.ts) contains the curated selection and original short descriptions. Each numeric ID corresponds to a Steam store page, such as [Hades II](https://store.steampowered.com/app/1145350/). The simulated provider assignment is independent of the identifier.

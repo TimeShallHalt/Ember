@@ -12,4 +12,4 @@ run_ember_check() {
 run_ember_check codecheck &&
   run_ember_check lint:ember &&
   run_ember_check test:ci --testTimeout=30000 &&
-  node --test meta/ember-game-index.test.cjs
+  node --test meta/ember-game-index.test.cjs meta/verify-update-release.test.cjs

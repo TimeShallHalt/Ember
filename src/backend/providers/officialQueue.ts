@@ -19,7 +19,10 @@ import { bytes } from './officialData'
 import { jobKey } from './officialScheduler'
 import type { InstallEvent } from './types'
 
-export { setDownloadLimit } from 'backend/downloadmanager/downloadqueue'
+export {
+  hasActiveTransfers,
+  setDownloadLimit
+} from 'backend/downloadmanager/downloadqueue'
 
 const providers: Partial<Record<Runner, ProviderId>> = {
   legendary: 'epic',

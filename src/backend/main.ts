@@ -8,6 +8,7 @@ import {
   windowIcon
 } from './constants/paths'
 import { fetchLastestReleases } from './utils/releases'
+import { isUpdateRestarting } from './updates/restart'
 import { DiskSpaceData, StatusPromise, WineInstallation } from 'common/types'
 import * as path from 'path'
 import {
@@ -196,6 +197,8 @@ function initializeWindow(managersReady: Promise<unknown>): BrowserWindow {
     sendFrontendMessage('fullscreen', false)
   )
   mainWindow.on('close', async (e) => {
+    // Let the installer close Ember even when the user normally minimizes to tray.
+    if (isUpdateRestarting()) return
     e.preventDefault()
 
     if (!isCLIFullscreen && !isSteamDeckGameMode) {

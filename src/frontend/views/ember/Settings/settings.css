@@ -605,6 +605,43 @@
   letter-spacing: -0.02em;
 }
 
+.pref-row > div:has(.pref-update) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pref-update {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.pref-update-history,
+.pref-update-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.pref-update-history {
+  flex-wrap: wrap;
+}
+
+.pref-update-progress .e-bar {
+  flex: 1;
+}
+
+.pref-update-progress {
+  white-space: nowrap;
+}
+
+.pref-actions .e-button[aria-disabled='true'] {
+  color: var(--text-secondary);
+  background: var(--bg-raised);
+  border-color: var(--border-subtle);
+  cursor: default;
+}
+
 @media (max-width: 1100px) {
   .ember-settings {
     column-gap: var(--space-5);

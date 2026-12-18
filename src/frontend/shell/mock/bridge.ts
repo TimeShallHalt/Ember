@@ -13,6 +13,7 @@ import { names } from '../engine'
 import { gameKey } from '../useEmber'
 import { mockAccounts, mockDownloads, mockEntries, mockGames } from './index'
 import { applyMockInfo, mockEditions } from './localInfo'
+import { mockUpdates } from './updates'
 
 export type Scenario = 'all' | 'one' | 'none' | 'large' | 'clean'
 const delay = (ms: number) =>
@@ -87,6 +88,11 @@ export function createDemo(
   }
   const running = new Set<string>()
   const listeners = new Set<(data: EmberSnapshot) => void>()
+  const updates = mockUpdates(
+    notify,
+    settings.localMetadata !== false,
+    new URLSearchParams(globalThis.location?.search).get('update')
+  )
   const launchPrefs = new Map<string, Partial<LaunchSettings>>()
   const pausedAt = new Map<string, number>()
   for (const task of downloads) {
@@ -118,6 +124,7 @@ export function createDemo(
     )
     const visible = (g: { provider: ProviderId }) => connected.has(g.provider)
     return {
+      ...updates.snapshot(),
       accounts: accounts.map((a) => ({ ...a })),
       games: games.filter(visible).map((g) => ({ ...g })),
       entries: entries.filter(visible).map((e) => ({ ...e })),
@@ -437,6 +444,8 @@ export function createDemo(
       const { steamApiKey, ...safe } = patch
       if (steamApiKey !== undefined) safe.steamApiKeySaved = !!steamApiKey
       Object.assign(settings, safe)
+      if (safe.localMetadata !== undefined)
+        updates.enableDatabase(safe.localMetadata)
       if (safe.localMetadata === true) {
         for (const game of games) {
           if (game.localInfo?.status !== 'disabled') continue
@@ -461,7 +470,7 @@ export function createDemo(
         diskFreeBytes: 384e9,
         diskTotalBytes: 1e12,
         orphans: ['~/Games/Unfinished download'],
-        version: '2.22.4',
+        version: updates.version,
         platform: 'linux'
       }),
     scan: async (paths) => {
@@ -470,6 +479,18 @@ export function createDemo(
     },
     pickFolder: () => Promise.resolve('~/Games/Indie'),
     native(op) {
+      if (op === 'check-updates') return updates.check()
+      if (op === 'refresh-database') return updates.refreshDatabase()
+      if (op === 'restart-update') {
+        const inProgress = downloads.some(
+          (task) =>
+            !['cancelled', 'complete', 'error', 'paused'].includes(
+              task.state
+            ) &&
+            accounts.some((a) => a.provider === task.provider && a.connected)
+        )
+        return updates.restart(running.size > 0 || inProgress)
+      }
       if (op === 'add-local') {
         const local = accounts.find((a) => a.provider === 'local')
         if (local) local.connected = true
@@ -491,11 +512,7 @@ export function createDemo(
         notify()
         return Promise.resolve(game.title)
       }
-      return Promise.resolve(
-        op === 'check-updates'
-          ? 'This preview is up to date.'
-          : 'Available in the desktop app.'
-      )
+      return Promise.resolve('Available in the desktop app.')
     }
   }
 }

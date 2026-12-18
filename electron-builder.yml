@@ -1,7 +1,13 @@
 appId: games.ember.launcher
 productName: Ember
+toolsets:
+  appimage: '1.0.3'
 copyright: Copyright © 2026 Ember contributors
-publish: null
+publish:
+  provider: github
+  owner: TimeShallHalt
+  repo: Ember
+  releaseType: release
 files:
   - build/**/*
   - node_modules/**/*
@@ -21,6 +27,7 @@ asarUnpack:
   - build/bin/**/*
   - '!build/bin/legendary.LICENSE'
   - build/preload/webviewPreload.js
+  - build/ember-index-worker.js
 
 protocols:
   - name: Ember
@@ -73,10 +80,6 @@ linux:
   category: Game
   executableName: ember
   icon: build/icon.png
-  extraFiles:
-    - from: games.ember.launcher.desktop
-    - from: public/icon.png
-      to: games.ember.launcher.png
   desktop:
     entry:
       Name: Ember
@@ -96,10 +99,15 @@ linux:
     - build/bin/x64/win32/GalaxyCommunication.exe
     - build/bin/x64/win32/EpicGamesLauncher.exe
 
+appImage:
+  artifactName: ${productName}-${version}-linux-x64.${ext}
+  executableArgs: []
+
 rpm:
   fpm: ['--rpm-rpmbuild-define', '_build_id_links none']
 
 nsis:
+  packElevateHelper: true
   oneClick: false
   allowToChangeInstallationDirectory: true
   perMachine: true

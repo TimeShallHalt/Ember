@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ArrowRight, Check, Folder, FolderPlus } from 'lucide-react'
 import {
   Button,
@@ -36,7 +36,8 @@ export function useDeviceInfo() {
     }
   }, [revision, isDemo])
 
-  return { data, failed, reload: () => setRevision((n) => n + 1) }
+  const reload = useCallback(() => setRevision((n) => n + 1), [])
+  return { data, failed, reload }
 }
 
 export function LocalMetadata({

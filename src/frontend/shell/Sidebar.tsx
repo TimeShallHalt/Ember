@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  RotateCw,
   Settings2
 } from 'lucide-react'
 import {
@@ -159,8 +160,57 @@ function LibraryNav({ onCreate }: { onCreate: () => void }) {
   )
 }
 
+function RestartUpdate({ version }: { version?: string }) {
+  const { native, toast } = useEmber()
+  const [busy, setBusy] = useState(false)
+
+  async function restart() {
+    if (busy) return
+    setBusy(true)
+    try {
+      const message = await native('restart-update')
+      if (message) toast(message)
+    } catch {
+      toast('Couldn’t restart Ember to update. Try again.', true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="eb-restart"
+      aria-label="Restart to update"
+      title={
+        version
+          ? 'Restart to update Ember to ' + version
+          : 'Restart to update Ember'
+      }
+      disabled={busy}
+      aria-busy={busy}
+      onClick={restart}
+    >
+      <RotateCw size={16} aria-hidden />
+      <span>Restart</span>
+    </button>
+  )
+}
+
 function stepSidebar(event: KeyboardEvent<HTMLElement>) {
   if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const footer = event.currentTarget.querySelector('.eb-nav-footer')
+    if (!footer?.contains(document.activeElement)) return
+    const next = footer.querySelector<HTMLElement>(
+      event.key === 'ArrowRight' ? 'button:enabled' : 'a'
+    )
+    if (next && next !== document.activeElement) {
+      event.preventDefault()
+      next.focus()
+    }
+    return
+  }
   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
   const links = Array.from(
     event.currentTarget.querySelectorAll<HTMLElement>('a, button:enabled')
@@ -179,7 +229,7 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
-  const { downloads, accounts, status, providerName } = useEmber()
+  const { downloads, accounts, status, providerName, appUpdate } = useEmber()
   const { pathname } = useLocation()
   const [creating, setCreating] = useState(false)
   const library = pathname === '/library' || pathname.startsWith('/library/')
@@ -273,6 +323,9 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             icon={<Settings2 size={21} />}
             active={pathname.startsWith('/settings')}
           />
+          {appUpdate?.phase === 'ready' && (
+            <RestartUpdate version={appUpdate.version} />
+          )}
         </div>
       </nav>
       {creating && <CollectionDialog close={() => setCreating(false)} />}

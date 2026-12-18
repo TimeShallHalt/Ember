@@ -8,6 +8,7 @@ import { localCatalogImage } from './localCatalog'
 export type LocalCacheEntry = {
   info: LocalGameInfo
   fields?: Partial<GameDetail>
+  lookupKey?: string
 }
 
 const maxBytes = 256 * 1024
@@ -156,6 +157,10 @@ const entry = z.union([
       )
     ),
   z.object({
+    lookupKey: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     info: z.object({
       ...base,
       status: z.enum(['unmatched', 'ignored', 'error'])

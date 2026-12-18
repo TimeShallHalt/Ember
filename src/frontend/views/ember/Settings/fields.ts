@@ -40,6 +40,7 @@ const sections = {
     accounts: 'Connected accounts',
     steamApiKey: 'Steam Web API key',
     localMetadata: 'Look up local game info',
+    gameDatabase: 'Game database',
     gameDetection: 'Game detection list',
     scan: 'Scan for installed games'
   },

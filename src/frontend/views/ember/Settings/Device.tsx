@@ -23,6 +23,7 @@ import { bytes } from '../Library/model'
 import { Accounts } from './AccountCard'
 import { Row, Select } from './Controls'
 import { LocalMetadata, Scanner, useDeviceInfo } from './Scanner'
+import { GameDatabase, LauncherUpdate } from './Updates'
 
 function useNativeAction() {
   const { native, toast } = useEmber()
@@ -222,8 +223,9 @@ function GameDetection({
       field="gameDetection"
       description={
         <>
-          Extend built-in folder matching with an authorised JSON list in
-          Discord’s application format. The list stays on this device.
+          Add an optional JSON list in Discord’s application format if you have
+          permission to use it. This list stays local and updates only when you
+          replace it.
           {isDemo ? (
             ' Imports are available in the desktop app.'
           ) : failed ? (
@@ -286,6 +288,7 @@ export function Integrations() {
       {local && (
         <div className="pref-group">
           <LocalMetadata busy={busy || locked} onBusy={setLocked} />
+          <GameDatabase busy={locked} />
           <GameDetection busy={busy || locked} run={run} />
           <Row field="scan" description="Add games already on this computer.">
             <div className="pref-actions">
@@ -407,9 +410,15 @@ export function Advanced() {
 }
 
 export function About() {
-  const { offline } = useEmber()
+  const { appUpdate } = useEmber()
   const { data, failed, reload } = useDeviceInfo()
   const { busy, run, feedback } = useNativeAction()
+  const previous = useRef(appUpdate?.phase)
+  useEffect(() => {
+    if (previous.current === 'installing' && appUpdate?.phase === 'current')
+      reload()
+    previous.current = appUpdate?.phase
+  }, [appUpdate?.phase, reload])
   if (failed)
     return (
       <ErrorState
@@ -427,6 +436,7 @@ export function About() {
         <Row field="version" description="Base release v2.22.4">
           <span>{data.version}</span>
         </Row>
+        <LauncherUpdate />
         <Row field="licence" description="GPL-3.0-only">
           <button
             type="button"
@@ -443,22 +453,6 @@ export function About() {
             Legendary, GOGdl and Nile. Interfaces use Archivo, Inter, Lucide and
             Font Awesome.
           </p>
-        </Row>
-        <Row
-          field="check"
-          description={
-            offline
-              ? 'Connect to the internet to check for updates.'
-              : undefined
-          }
-        >
-          <Button
-            variant="secondary"
-            disabled={busy || offline}
-            onClick={() => run('check-updates')}
-          >
-            Check now
-          </Button>
         </Row>
       </div>
       {feedback}
