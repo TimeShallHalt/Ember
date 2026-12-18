@@ -14,6 +14,12 @@ pnpm demo
 
 The first command fetches public promotional JPEGs and PNGs for the 34 sample games. It uses four concurrent requests, skips cached images and tries a second official CDN edge if necessary. The second command checks the local files without making network requests. The renderer reads the cached images at relative paths, so the same catalog works offline. [Screenshots](../../../../screenshots/README.md) use this cache too.
 
+## Local game information
+
+Open [Stardew Valley](http://127.0.0.1:5173/?demo=all#/store/local/413150) for the native Linux example or [Return of the Obra Dinn](http://127.0.0.1:5173/?demo=all#/store/local/653530) for the ProtonDB example. **Change match** searches the preview catalogue. Search “Stardew Valley” to compare Steam and GOG editions, or “Black Myth” for a third-party DRM disclosure. **Remove match** clears the extra information without changing the local title, install state or play history.
+
+The [local information fixtures](./localInfo.ts) simulate store disclosures and compatibility reports. They never inspect an executable, contact a public database or determine what protection exists in a local file. Changing the lookup preference under **Settings** in **Integrations** affects newly added games. Existing matches remain visible.
+
 ## Sources and scope
 
 - [catalog.ts](./catalog.ts) contains the curated selection and original short descriptions. Each numeric ID corresponds to a Steam store page, such as [Hades II](https://store.steampowered.com/app/1145350/). The simulated provider assignment is independent of the identifier.

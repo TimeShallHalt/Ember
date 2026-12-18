@@ -23,6 +23,7 @@ jest.mock('backend/ipc', () => ({
   sendFrontendMessage: jest.fn()
 }))
 jest.mock('backend/constants/paths', () => ({
+  appFolder: 'Example profile',
   publicDir: 'Example Ember'
 }))
 jest.mock('backend/online_monitor', () => ({
@@ -126,6 +127,21 @@ it('exposes the bridge to the local top frame only, even if a child has the same
   expect(() => handler(event)).toThrow('Invalid Ember IPC origin.')
   contents.mainFrame.url = url + '.other'
   expect(() => handler(event)).toThrow('Invalid Ember IPC origin.')
+})
+
+it('restricts local metadata channels to the trusted frame and current local games', async () => {
+  initEmberBridge(windowMock, Promise.resolve())
+  const event = { sender: contents, senderFrame: contents.mainFrame }
+  for (const name of ['local-candidates', 'local-match', 'local-source']) {
+    const call = mockHandlers.get('ember:' + name)!
+    expect(() =>
+      call({ ...event, senderFrame: { ...contents.mainFrame } }, '123')
+    ).toThrow('Invalid Ember IPC origin.')
+    await expect(call(event, '123', 'clear')).rejects.toThrow(
+      'Game unavailable'
+    )
+    await expect(call(event, '../invalid', 'clear')).rejects.toThrow()
+  }
 })
 
 it('reads the local cache first, keeps it through failures, and checks capabilities before mutating', async () => {

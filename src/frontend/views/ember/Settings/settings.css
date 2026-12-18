@@ -248,7 +248,8 @@
   background: var(--accent);
   justify-content: end;
 }
-.pref-toggle:disabled {
+.pref-toggle:disabled,
+.pref-toggle[aria-disabled='true'] {
   opacity: 0.65;
 }
 

@@ -160,6 +160,8 @@ export function EmberProvider({
   const online = !(offline || data.offline || preview === 'offline')
   const detail = useCallback<EmberState['detail']>(
     (game) => {
+      // Local detail is assembled in memory and can change as a lookup finishes.
+      if (game.provider === 'local') return bridge.detail('local', game.id)
       const key = gameKey(game)
       const cached = details.current.get(key)
       if (cached && cached.expires > Date.now()) return cached.value
@@ -207,6 +209,15 @@ export function EmberProvider({
       action,
       download,
       detail,
+      localCandidates: (id, query) => bridge.localCandidates(id, query),
+      localMatch: (id, choice) => bridge.localMatch(id, choice),
+      localSource: async (id, link) => {
+        if (mode === 'mock') {
+          toast('Source links open in the desktop app.')
+          return
+        }
+        await bridge.localSource(id, link)
+      },
       prefetch: (game) => {
         void detail(game).catch(() => undefined)
       },

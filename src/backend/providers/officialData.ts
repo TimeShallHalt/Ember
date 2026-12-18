@@ -154,7 +154,9 @@ export function libraryDetail(
     publishers: [],
     features: [
       ...(info.cloud_save_enabled ? ['Cloud saves'] : []),
-      ...(info.canRunOffline ? ['Offline play'] : [])
+      ...(summary.provider !== 'local' && info.canRunOffline
+        ? ['Offline play']
+        : [])
     ],
     genres,
     languages,

@@ -10,6 +10,14 @@ A desktop launcher, storefront and game library for Linux x86-64 and Windows 10/
 - **Add game** opens a local file picker. Removing a local title from the library leaves its files in place. Official store uninstalls use the store manager.
 - Steam uses OpenID for identity. To import remote ownership, add your own Web API key in **Settings**, under **Integrations**. Your profile and game details must be public. Installed Steam games open through the Steam client.
 
+## Identify local games
+
+Add a game or scan a folder. Ember first compares the selected executable and its installation folder with a built-in game index on your computer. Clear matches get cover art, descriptions, ratings where available, Linux compatibility and the matched edition’s DRM disclosures. Matching runs in the background for existing games too.
+
+Open the game’s **Overview** and find **Game information**. Use **Find a match** to search for an unrecognized game, **Change match** to choose a different edition, or **Remove match** to keep a game unlinked. A missing DRM notice means **Unknown**. Your installed copy can differ from the catalog edition.
+
+**Look up local game info** is on by default. Switch it off during setup or under **Settings → Integrations** to stop new lookups. Saved information stays available. Ember sends a public game ID or a cleaned game title for matching. File paths, executable contents and account credentials stay local. See [data sources and optional Discord-format lists](PROVIDERS.md#local-game-information).
+
 ## Try the interface without an account
 
 [Open the local screenshot gallery](screenshots/index.html) after generating it, or run the development preview. Its games, downloads and purchases are simulated. The packaged app starts with your own library.

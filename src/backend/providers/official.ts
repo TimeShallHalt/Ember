@@ -324,6 +324,10 @@ export function createManagedProvider(id: ManagedId): Provider {
       lastSync = undefined
     },
     listLibrary: () => Promise.resolve(readLibrary()),
+    localExecutable:
+      id === 'local'
+        ? (key) => index.get(key)?.info.install.executable
+        : undefined,
     listEntries() {
       if (!index.size) readLibrary()
       return Promise.resolve(

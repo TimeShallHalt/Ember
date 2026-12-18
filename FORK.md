@@ -15,6 +15,8 @@ pnpm start
 
 The first run needs network access. The start and build hooks check ten binary downloads against [pinned SHA-256 hashes](meta/ember-helpers.json). A mismatched download fails the build. The helper cache lives under `public/bin/x64`. The Linux graphics probe comes from the pinned source tree.
 
+[The index builder](meta/ember-game-index.cjs) checks the source and generated hashes of a [pinned Ludusavi catalog](https://github.com/mtkennerly/ludusavi-manifest/tree/c9b4bd461eabb9d153d082c86f1d845ae76f97d3). It writes `public/game-index.json` locally and includes that file and the [MIT license](public/licenses/ludusavi.LICENSE) in the desktop build. Only public app IDs, folder names and executable names enter the index. Build it separately with `node meta/ember-game-index.cjs` and test it with `node --test meta/ember-game-index.test.cjs`.
+
 ```sh
 pnpm run build
 pnpm run dist:linux
@@ -81,7 +83,7 @@ Remove-Item Env:EMBER_EXECUTABLE
 
 On Linux, `python3 meta/smoke-linux.py` extracts the archive, checks the helpers and runs the same test as an unprivileged user. It needs the project's dependencies, Python with tar extraction filters, Electron desktop libraries, Xvfb, xauth and dbus-run-session. The optional `--measure 3` mode also uses python3-xlib.
 
-## Verification and limits
+## Initial fork verification and limits
 
 The Windows unpacked app and the Linux archive on Debian 13 under WSL2 passed isolated startup, onboarding, local import, offline browsing and removal. The tests used inert files and confirmed their contents survived removal. Store sign-in, payment, game installation and native game launch were not exercised with live accounts. The keyboard install, play, exit and uninstall walkthrough uses simulated providers.
 

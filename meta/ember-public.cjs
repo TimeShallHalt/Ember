@@ -10,7 +10,7 @@ for (const filename of ['COPYING', 'NOTICE']) {
 }
 for (const filename of fs.readdirSync(source)) {
   if (
-    /^(icon.*\.png|win_icon\.ico|ember\.svg|manifest\.json|bin|licenses)$/.test(
+    /^(icon.*\.png|win_icon\.ico|ember\.svg|manifest\.json|game-index\.json|bin|licenses)$/.test(
       filename
     )
   ) {

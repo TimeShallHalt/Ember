@@ -15,6 +15,7 @@ import {
   ProviderMark
 } from 'frontend/components/ember'
 import { useEmber } from 'frontend/shell/useEmber'
+import { LocalInfo } from './LocalInfo'
 import { MediaGallery } from './MediaGallery'
 import { RequirementTable } from './RequirementTable'
 import { dateLabel, sizeLabel } from './storefront'
@@ -136,7 +137,7 @@ function DetailsRail({
               )
           )}
           <div>
-            <dt>Store</dt>
+            <dt>{game.provider === 'local' ? 'Library' : 'Store'}</dt>
             <dd className="emb-detail__provider">
               <ProviderMark provider={game.provider} size={18} />
               {providerName(game.provider)}
@@ -209,11 +210,17 @@ export function Overview({
   game: GameDetail
   showAchievements: () => void
 }) {
-  const features = game.features?.length ? game.features : game.tags
+  const supplied = game.features?.length ? game.features : game.tags
+  // The sideload manager marks every executable as playable offline.
+  const features =
+    game.provider === 'local'
+      ? supplied.filter((feature) => feature !== 'Offline play')
+      : supplied
   const description = game.description || game.tagline
   return (
     <div className="emb-detail__overview">
       <div className="emb-detail__body">
+        {game.provider === 'local' && <LocalInfo game={game} />}
         <MediaGallery items={game.gallery} title={game.title} />
         {description && <Description text={description} />}
         {!!features.length && (
@@ -227,7 +234,8 @@ export function Overview({
           </section>
         )}
         <RequirementTable requirements={game.requirements} />
-        {!description &&
+        {game.provider !== 'local' &&
+          !description &&
           !features.length &&
           !game.gallery.length &&
           !game.requirements && (

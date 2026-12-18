@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ExternalLink,
+  FileJson,
   FolderOpen,
   HardDrive,
   Plus,
@@ -21,7 +22,7 @@ import { WindowedRows } from '../Library/WindowedRows'
 import { bytes } from '../Library/model'
 import { Accounts } from './AccountCard'
 import { Row, Select } from './Controls'
-import { Scanner, useDeviceInfo } from './Scanner'
+import { LocalMetadata, Scanner, useDeviceInfo } from './Scanner'
 
 function useNativeAction() {
   const { native, toast } = useEmber()
@@ -37,7 +38,12 @@ function useNativeAction() {
           action === 'add-local' ? `${result} added to your library.` : result
         )
     } catch {
-      toast('Could not complete that action. Try again.', true)
+      toast(
+        action === 'import-detection'
+          ? 'Could not import the list. Check that the file uses Discord’s application JSON format.'
+          : 'Could not complete that action. Try again.',
+        true
+      )
     } finally {
       setBusy(false)
     }
@@ -184,6 +190,87 @@ export function Storage() {
   )
 }
 
+function GameDetection({
+  busy,
+  run
+}: Pick<ReturnType<typeof useNativeAction>, 'busy' | 'run'>) {
+  const { isDemo } = useEmber()
+  const { data, failed, reload } = useDeviceInfo()
+  const primary = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  const count = data?.detectionCount ?? 0
+  const imported = count > 0
+
+  useEffect(() => {
+    if (!restoreFocus.current || (!data && !failed)) return
+    restoreFocus.current = false
+    if (document.activeElement === document.body) primary.current?.focus()
+  }, [data, failed])
+
+  function refresh() {
+    restoreFocus.current = true
+    reload()
+  }
+
+  async function change(action: 'import-detection' | 'remove-detection') {
+    await run(action)
+    refresh()
+  }
+
+  return (
+    <Row
+      field="gameDetection"
+      description={
+        <>
+          Extend built-in folder matching with an authorised JSON list in
+          Discord’s application format. The list stays on this device.
+          {isDemo ? (
+            ' Imports are available in the desktop app.'
+          ) : failed ? (
+            <div className="pref-error" role="alert">
+              Could not read the detection list.
+            </div>
+          ) : imported ? (
+            <div role="status">
+              {count.toLocaleString()} {count === 1 ? 'game' : 'games'} in your
+              imported list.
+            </div>
+          ) : null}
+        </>
+      }
+    >
+      {failed && !isDemo ? (
+        <Button ref={primary} variant="secondary" size="sm" onClick={refresh}>
+          Retry
+        </Button>
+      ) : (
+        <div className="pref-actions">
+          <Button
+            ref={primary}
+            variant="secondary"
+            size="sm"
+            disabled={busy || !data || isDemo}
+            onClick={() => change('import-detection')}
+          >
+            <FileJson size={16} aria-hidden="true" />
+            {imported ? 'Replace JSON' : 'Import JSON'}
+          </Button>
+          {imported && !isDemo && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => change('remove-detection')}
+            >
+              Remove list
+            </Button>
+          )}
+        </div>
+      )}
+    </Row>
+  )
+}
+
 export function Integrations() {
   const { accounts } = useEmber()
   const { busy, run, feedback } = useNativeAction()
@@ -198,18 +285,20 @@ export function Integrations() {
       <Accounts />
       {local && (
         <div className="pref-group">
+          <LocalMetadata busy={busy || locked} onBusy={setLocked} />
+          <GameDetection busy={busy || locked} run={run} />
           <Row field="scan" description="Add games already on this computer.">
             <div className="pref-actions">
               <Button
                 variant="secondary"
-                disabled={busy}
+                disabled={busy || locked}
                 onClick={() => setScanning(true)}
               >
                 <ScanLine size={16} aria-hidden="true" /> Scan folders
               </Button>
               <Button
                 variant="secondary"
-                disabled={busy}
+                disabled={busy || locked}
                 onClick={() => run('add-local')}
               >
                 <Plus size={16} aria-hidden="true" /> Add game

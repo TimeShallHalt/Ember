@@ -1,4 +1,4 @@
-import { BrowserWindow, net } from 'electron'
+import { BrowserWindow, dialog, net, shell } from 'electron'
 import type {
   Account,
   Capability,
@@ -8,13 +8,18 @@ import type {
   GameSummary,
   LaunchSettings,
   LibraryEntry,
+  LocalMatchChoice,
+  LocalSource,
   NativeAction,
   ProviderId,
   Settings
 } from 'common/types/ember'
 import { isOnline, onConnectivityChange } from 'backend/online_monitor'
-import { appFolder } from 'backend/constants/paths'
+import { appFolder, publicDir } from 'backend/constants/paths'
 import { NativeActivity } from './nativeActivity'
+import { LocalMetadata } from './localMetadata'
+import { LocalDetection } from './localDetection'
+import type { LocalIdentity } from './localIdentity'
 import { allProviders, getProvider } from './registry'
 import type { Provider } from './types'
 import {
@@ -60,6 +65,9 @@ function emptyState(provider: Provider): ProviderState {
 export class EmberRuntime {
   private readonly state = new Map<ProviderId, ProviderState>()
   private readonly settings: NativeSettings
+  private readonly metadata: LocalMetadata
+  private readonly detection = new LocalDetection(appFolder, publicDir)
+  private localGeneration = 0
   private readonly jobs = new Set<string>()
   private readonly busy = new Set<ProviderId>()
   private readonly running = new Map<string, EmberSnapshot['running'][number]>()
@@ -79,6 +87,8 @@ export class EmberRuntime {
   ) {
     registerBuiltins()
     this.settings = new NativeSettings(window)
+    this.metadata = new LocalMetadata(appFolder, () => this.notify(120))
+    this.updateLookups()
     setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)
     for (const provider of allProviders())
       this.state.set(provider.id, emptyState(provider))
@@ -91,15 +101,24 @@ export class EmberRuntime {
     const unsubscribe = subscribeTasks(() => this.notify(300))
     window.once('closed', () => {
       unsubscribe()
+      this.metadata.close()
       this.searchRequest?.abort()
       clearTimeout(this.pending)
     })
     onConnectivityChange((status) => {
       if (window.isDestroyed() || status === 'check-online') return
       this.online = status === 'online'
+      this.updateLookups()
       this.notify()
       if (this.online && this.storesReady) this.warm()
     })
+  }
+
+  private updateLookups() {
+    this.metadata.configure(
+      this.settings.current.localMetadata !== false,
+      this.online
+    )
   }
 
   private async start() {
@@ -140,7 +159,11 @@ export class EmberRuntime {
         ...account,
         syncing: this.busy.has(account.provider)
       })),
-      games: stores.flatMap(({ games, catalog }) => [...games, ...catalog]),
+      games: stores.flatMap(({ account, games, catalog }) =>
+        account.provider === 'local'
+          ? games.map((game) => this.metadata.summary(game))
+          : [...games, ...catalog]
+      ),
       entries: stores.flatMap((store) => store.entries),
       downloads: listTasks(),
       settings: this.settings.current,
@@ -191,6 +214,32 @@ export class EmberRuntime {
       entries,
       catalog
     })
+    if (provider.id === 'local') {
+      // Hydration and lookup are independent of library and launch availability.
+      void this.identifyLocal(provider, games, entries).catch(() => {
+        this.errors.set('local', 'Could not load saved game information.')
+        this.notify()
+      })
+    }
+  }
+
+  private async identifyLocal(
+    provider: Provider,
+    games: GameSummary[],
+    entries: LibraryEntry[]
+  ) {
+    const epoch = ++this.localGeneration
+    const hints = new Map<string, LocalIdentity>()
+    if (games.length) {
+      await this.detection.ready()
+      if (epoch !== this.localGeneration || this.window.isDestroyed()) return
+      for (const game of games) {
+        const executable = provider.localExecutable?.(game.id)
+        const hint = executable && this.detection.identify(executable)
+        if (hint) hints.set(game.id, hint)
+      }
+    }
+    await this.metadata.reconcile(games, entries, hints)
   }
 
   private async catalog(provider: Provider) {
@@ -310,7 +359,7 @@ export class EmberRuntime {
       })
     )
     if (signal.aborted) return []
-    const games = results.flat()
+    const games = results.flat().map((game) => this.metadata.summary(game))
     this.remember(games)
     return games
   }
@@ -348,10 +397,32 @@ export class EmberRuntime {
   async detail(id: ProviderId, key: string) {
     await this.started
     const { provider, inLibrary, activity } = this.game(id, key)
-    const detail = await provider.getDetail(key)
+    const detail = this.metadata.detail(await provider.getDetail(key))
     if (detail.dlc)
       this.remember(detail.dlc.filter((game) => game.provider === id))
     return inLibrary ? activity.include(detail) : detail
+  }
+
+  private async localGame(key: string) {
+    await this.started
+    if (!this.game('local', key).inLibrary)
+      throw new Error('Local game unavailable.')
+  }
+
+  async localCandidates(key: string, query: string) {
+    await this.localGame(key)
+    return this.metadata.candidates(key, query)
+  }
+
+  async localMatch(key: string, choice: LocalMatchChoice) {
+    await this.localGame(key)
+    return this.metadata.choose(key, choice)
+  }
+
+  async localSource(key: string, link: LocalSource) {
+    await this.localGame(key)
+    // Only validated, edition-specific HTTPS links can leave the application.
+    await shell.openExternal(this.metadata.source(key, link))
   }
 
   async action(id: ProviderId, key: string, action: GameAction) {
@@ -478,6 +549,7 @@ export class EmberRuntime {
 
   async updateSettings(patch: Partial<Settings>) {
     await this.settings.save(patch)
+    this.updateLookups()
     if (patch.steamApiKey && this.state.get('steam')?.account.connected) {
       void this.sync(getProvider('steam'), true).catch(() => undefined)
     }
@@ -503,8 +575,12 @@ export class EmberRuntime {
     return this.settings.pickFolder()
   }
 
-  info() {
-    return this.settings.info()
+  async info() {
+    const [info] = await Promise.all([
+      this.settings.info(),
+      this.detection.ready()
+    ])
+    return { ...info, detectionCount: this.detection.count }
   }
 
   async scan(paths: string[]) {
@@ -525,10 +601,47 @@ export class EmberRuntime {
   }
 
   async native(action: NativeAction) {
+    if (action === 'import-detection' || action === 'remove-detection') {
+      await this.detection.ready()
+      const importing = action === 'import-detection'
+      let path: string | undefined
+      if (importing) {
+        const file = await dialog.showOpenDialog(this.window, {
+          title: 'Choose a game detection list',
+          properties: ['openFile'],
+          filters: [{ name: 'Game detection JSON', extensions: ['json'] }]
+        })
+        if (file.canceled || !file.filePaths[0]) return
+        path = file.filePaths[0]
+      }
+      if (this.detection.count) {
+        const decision = await dialog.showMessageBox(this.window, {
+          type: 'question',
+          message: importing
+            ? 'Replace your game detection list?'
+            : 'Remove your game detection list?',
+          detail:
+            'This changes local matching rules. Games and their files stay in place.',
+          buttons: [importing ? 'Replace' : 'Remove', 'Cancel'],
+          defaultId: 1,
+          cancelId: 1
+        })
+        if (decision.response !== 0) return
+      }
+      if (path) await this.detection.importFile(path)
+      else await this.detection.remove()
+      await this.readLibrary(getProvider('local'))
+      this.notify()
+      return importing
+        ? 'Game detection list imported.'
+        : 'Game detection list removed.'
+    }
     const message = await this.settings.run(action)
     if (action === 'add-local') await this.readLibrary(getProvider('local'))
-    if (action === 'import')
+    if (action === 'import') {
+      this.updateLookups()
       setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)
+    }
     this.notify()
     return message
   }

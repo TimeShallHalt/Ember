@@ -229,6 +229,12 @@ function DetailsPage({ provider, id }: { provider: ProviderId; id: string }) {
   const [attempt, setAttempt] = useState(0)
   const [search, setSearch] = useSearchParams()
   const panel = useRef<HTMLDivElement>(null)
+  const summary = games.find(
+    (item) => item.provider === provider && item.id === id
+  )
+  // A match can arrive after the page opens. Download ticks also replace
+  // summary objects, so only refetch when this game's metadata changes.
+  const revision = summary?.localInfo?.revision
   useEffect(() => {
     let active = true
     detail({ provider, id }).then(
@@ -242,12 +248,9 @@ function DetailsPage({ provider, id }: { provider: ProviderId; id: string }) {
     return () => {
       active = false
     }
-  }, [detail, provider, id, attempt])
+  }, [detail, provider, id, attempt, revision])
 
   if (!response) return <StoreLoading detail />
-  const summary = games.find(
-    (item) => item.provider === provider && item.id === id
-  )
   const retry = () => {
     setResponse(undefined)
     setAttempt((value) => value + 1)

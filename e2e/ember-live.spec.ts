@@ -86,6 +86,128 @@ function snapshot(page: Page): Promise<EmberSnapshot> {
   return page.evaluate(() => window.ember!.snapshot())
 }
 
+async function catalogFixture(app: ElectronApplication) {
+  // Keep generated CDN image URLs in the real renderer but never fetch them.
+  await app.context().route(/^https?:\/\//, (route) => route.abort())
+  return app.evaluateHandle(() => {
+    const domains = new Set([
+      'store.steampowered.com',
+      'catalog.gog.com',
+      'api.gog.com',
+      'www.protondb.com',
+      'query-next.wikidata.org'
+    ])
+    const original = globalThis.fetch
+    const counts = { requests: 0, unexpected: 0 }
+    const id = 401000001
+    const gog = '401000002'
+    const name = 'Sample Title'
+    const json = (data: unknown) => Promise.resolve(Response.json(data))
+
+    // Observe the public metadata traffic at the HTTP boundary only. The
+    // service, provider selection, cache, IPC and renderer are all real.
+    globalThis.fetch = (input, init) => {
+      const url = new URL(
+        typeof input === 'string'
+          ? input
+          : 'url' in input
+            ? input.url
+            : input.href
+      )
+      if (!domains.has(url.hostname)) return original(input, init)
+      counts.requests++
+      const params = url.searchParams
+      if (
+        init?.credentials !== 'omit' ||
+        init.redirect !== 'error' ||
+        init.body
+      )
+        counts.unexpected++
+      switch (url.hostname + url.pathname) {
+        case 'store.steampowered.com/api/storesearch/':
+          if (params.get('term') === name)
+            return json({ items: [{ id, name, type: 'app' }] })
+          break
+        case 'catalog.gog.com/v1/catalog':
+          if (params.get('query') === name)
+            return json({
+              products: [
+                {
+                  id: gog,
+                  title: name,
+                  slug: 'sample_title',
+                  productType: 'game'
+                }
+              ]
+            })
+          break
+        case 'store.steampowered.com/api/appdetails':
+          if (params.get('appids') === String(id))
+            return json({
+              [id]: {
+                success: true,
+                data: {
+                  type: 'game',
+                  steam_appid: id,
+                  name,
+                  platforms: { linux: true },
+                  developers: ['Fixture Studio'],
+                  short_description:
+                    'Catalog description for the inert fixture.',
+                  drm_notice: 'Fixture notice',
+                  owned: false,
+                  installed: false,
+                  provider: 'steam'
+                }
+              }
+            })
+          break
+        case 'store.steampowered.com/saleaction/ajaxgetdeckappcompatibilityreport':
+          if (params.get('nAppID') === String(id))
+            return json({
+              success: 1,
+              results: { appid: id, resolved_category: 3 }
+            })
+          break
+        case 'www.protondb.com/api/v1/reports/summaries/' + id + '.json':
+          return json({ tier: 'gold', total: 42 })
+        case 'query-next.wikidata.org/sparql':
+          if (params.get('query')?.includes(String(id)))
+            return json({
+              results: {
+                bindings: [
+                  {
+                    appId: { value: String(id) },
+                    game: {
+                      value: 'https://www.wikidata.org/entity/Q401000001'
+                    },
+                    slug: { value: 'sample-title' },
+                    score: { value: '8/10' }
+                  }
+                ]
+              }
+            })
+          break
+        case 'api.gog.com/v2/games/' + gog:
+          return json({
+            releaseStatus: 'released',
+            description: 'Alternate catalog description.',
+            _links: {
+              store: { href: 'https://www.gog.com/en/game/sample_title' }
+            },
+            _embedded: {
+              productType: 'GAME',
+              product: { id: Number(gog), title: name }
+            }
+          })
+      }
+      counts.unexpected++
+      return Promise.resolve(new Response(null, { status: 400 }))
+    }
+    return counts
+  })
+}
+
 test('desktop launch, isolated IPC, onboarding and real local library', async () => {
   const testInfo = test.info()
   const tempRoot = await realpath(tmpdir())
@@ -131,6 +253,7 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
       }
     })
     const page = await desktop.firstWindow()
+    const catalog = await catalogFixture(desktop)
     page.setDefaultTimeout(10_000)
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('crash', () => errors.push('Renderer crashed'))
@@ -277,6 +400,93 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
       await expect(page).toHaveURL(/#\/store\/local\//)
       await expect(button('Play')).toBeVisible()
       await expect(button('Install')).toHaveCount(0)
+    })
+
+    await test.step('enrich the local shortcut and reject invalid metadata requests', async () => {
+      const info = page.getByRole('region', { name: 'Game information' })
+      await expect(info).toContainText('Matched automatically to Sample Title')
+      await expect(info).toContainText('Native Linux')
+      await expect(info).toContainText('ProtonDB Gold')
+      await expect(info).toContainText('Fixture notice')
+      await expect(info).toContainText('IGN score 8/10')
+      const [game] = (await snapshot(page)).games
+      const detail = await page.evaluate(
+        (id) => window.ember!.detail('local', id),
+        game.id
+      )
+      expect(detail).toMatchObject({
+        title: 'Sample Title',
+        installed: true,
+        owned: true,
+        description: 'Catalog description for the inert fixture.',
+        developers: ['Fixture Studio'],
+        localInfo: {
+          match: { source: 'steam', id: '401000001' },
+          compatibility: { steamDeck: 'verified', protonReports: 42 },
+          drm: { status: 'reported' }
+        }
+      })
+      const invalid = await page.evaluate(async (id) => {
+        const bridge = window.ember!
+        const requests = await Promise.allSettled([
+          bridge.localCandidates(id, '../invalid.exe'),
+          bridge.localCandidates('../invalid', 'Sample Title'),
+          bridge.localMatch(id, { source: 'gog', id: '401000002' }),
+          bridge.localSource('../invalid', 'store')
+        ])
+        return requests.map((request) => request.status)
+      }, game.id)
+      expect(invalid).toEqual(['rejected', 'rejected', 'rejected', 'rejected'])
+      expect(await catalog.jsonValue()).toEqual({ requests: 6, unexpected: 0 })
+
+      await button('Change match').click()
+      const dialog = page.getByRole('dialog', { name: 'Match local game' })
+      await dialog.getByRole('searchbox', { name: 'Game title' }).press('Enter')
+      await dialog
+        .getByRole('button', { name: 'Use Sample Title from GOG' })
+        .click()
+      await expect(info).toContainText('Matched manually')
+      await expect(info).toContainText('DRM-free')
+      await expect(info).not.toContainText('Fixture notice')
+      await expect(
+        page.getByText('Alternate catalog description.')
+      ).toBeVisible()
+      const counts = await catalog.jsonValue()
+      expect(counts.unexpected).toBe(0)
+      const optedOut = await page.evaluate(async (id) => {
+        const bridge = window.ember!
+        await bridge.settings({ localMetadata: false })
+        const requests = await Promise.allSettled([
+          bridge.localCandidates(id, 'Another Title'),
+          bridge.localMatch(id, 'retry')
+        ])
+        return requests.map((request) => request.status)
+      }, game.id)
+      expect(optedOut).toEqual(['rejected', 'rejected'])
+      await expect(info).toContainText('Online game info is off.')
+      await expect(info).toContainText('DRM-free')
+      await button('Change match').click()
+      await dialog.getByRole('button', { name: 'Remove match' }).click()
+      await expect(info).not.toContainText('DRM-free')
+      const state = await snapshot(page)
+      expect(state.games).toMatchObject([
+        {
+          id: game.id,
+          provider: 'local',
+          title: 'Sample Title',
+          installed: true,
+          owned: true,
+          localInfo: { status: 'ignored' }
+        }
+      ])
+      expect(state.games[0].localInfo?.match).toBeUndefined()
+      expect(state.downloads).toEqual([])
+      expect(state.running).toEqual([])
+      expect(await catalog.jsonValue()).toEqual(counts)
+      await expect(button('Play')).toBeVisible()
+    })
+
+    await test.step('confirm downloads and account preferences are unchanged', async () => {
       await page
         .getByRole('navigation', { name: 'Main' })
         .getByRole('link', { name: 'Downloads' })
@@ -290,6 +500,95 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
       await expect(
         page.locator('input[type="password"][aria-label="Steam Web API key"]')
       ).toHaveValue('')
+    })
+
+    await test.step('import a local detection list, identify the shortcut and remove the list', async () => {
+      const list = join(home, 'sample-games.json')
+      const input = JSON.stringify([
+        {
+          name: 'Sample Title',
+          executables: [{ os: 'win32', name: 'Sample_Title.exe' }]
+        }
+      ])
+      await writeFile(list, input)
+      // Replace the scan dialogs. Restrict the picker to this synthetic list
+      // and confirm only removal of the saved copy from the temporary profile.
+      await desktop.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = (
+          first: BaseWindow | OpenDialogOptions,
+          second?: OpenDialogOptions
+        ) => {
+          const options = second ?? first
+          const allowed =
+            'properties' in options &&
+            options.properties?.includes('openFile') &&
+            options.filters?.[0].extensions.includes('json')
+          return Promise.resolve({
+            canceled: !allowed,
+            filePaths: allowed ? [path] : []
+          })
+        }
+        dialog.showMessageBox = (
+          first: BaseWindow | MessageBoxOptions,
+          second?: MessageBoxOptions
+        ) => {
+          const options = second ?? first
+          const allowed =
+            'message' in options &&
+            options.message === 'Remove your game detection list?' &&
+            options.buttons?.[0] === 'Remove'
+          return Promise.resolve({
+            response: allowed ? 0 : 1,
+            checkboxChecked: false
+          })
+        }
+      }, list)
+      const detectionCount = () =>
+        page.evaluate(async () => (await window.ember!.info()).detectionCount)
+      expect(await detectionCount()).toBe(0)
+      const before = await snapshot(page)
+      const { id } = before.games[0]
+      const calls = await catalog.jsonValue()
+      await button('Import JSON').click()
+      await expect(button('Remove list')).toBeEnabled()
+      expect(await detectionCount()).toBe(1)
+      await expect
+        .poll(async () => (await snapshot(page)).games[0]?.localInfo?.status)
+        .toBe('ignored')
+      expect(await catalog.jsonValue()).toEqual(calls)
+
+      // The game stayed dismissed while importing. Request a fresh match
+      // explicitly through the same mocked public endpoints as above.
+      await page.evaluate(async (id) => {
+        const bridge = window.ember!
+        await bridge.settings({ localMetadata: true })
+        await bridge.localMatch(id, 'retry')
+      }, id)
+      expect((await snapshot(page)).games).toMatchObject([
+        {
+          id,
+          provider: 'local',
+          installed: true,
+          owned: true,
+          localInfo: {
+            status: 'matched',
+            identifiedBy: 'discord',
+            match: { title: 'Sample Title' }
+          }
+        }
+      ])
+      await page.evaluate(async (id) => {
+        await window.ember!.settings({ localMetadata: false })
+        await window.ember!.localMatch(id, 'clear')
+      }, id)
+      const after = await catalog.jsonValue()
+      expect(after.unexpected).toBe(0)
+      await button('Remove list').click()
+      await expect(button('Import JSON')).toBeEnabled()
+      expect(await detectionCount()).toBe(0)
+      expect(await readFile(list, 'utf8')).toBe(input)
+      expect((await snapshot(page)).entries).toEqual(before.entries)
+      expect(await catalog.jsonValue()).toEqual(after)
     })
 
     await test.step('read the bundled license in an unprivileged window', async () => {

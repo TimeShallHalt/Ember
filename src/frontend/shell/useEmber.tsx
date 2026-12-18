@@ -4,6 +4,7 @@ import type {
   Capability,
   DownloadAction,
   DownloadTask,
+  EmberBridge,
   GameAction,
   GameDetail,
   GameSummary,
@@ -33,6 +34,9 @@ export type InstallState =
 export type ViewState = 'ready' | 'loading' | 'empty' | 'error' | 'offline'
 
 export interface EmberState {
+  localCandidates: EmberBridge['localCandidates']
+  localMatch: EmberBridge['localMatch']
+  localSource: EmberBridge['localSource']
   games: GameSummary[]
   accounts: Account[]
   downloads: DownloadTask[]

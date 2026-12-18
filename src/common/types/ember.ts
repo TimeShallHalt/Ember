@@ -29,7 +29,53 @@ export interface Account {
   capabilities: Capability[]
 }
 
+export interface LocalGameCandidate {
+  source: 'steam' | 'gog'
+  id: string
+  title: string
+  url: string
+  coverUrl?: string
+  linux?: boolean
+}
+
+export interface LocalCompatibility {
+  protonTier?: 'platinum' | 'gold' | 'silver' | 'bronze' | 'borked' | 'pending'
+  protonReports?: number
+  steamDeck?: 'unknown' | 'unsupported' | 'playable' | 'verified'
+  steamOs?: 'unknown' | 'unsupported' | 'compatible'
+}
+
+export interface LocalDrm {
+  status: 'reported' | 'drm-free' | 'unknown'
+  notice?: string
+}
+
+export interface LocalIgn {
+  url?: string
+  score?: string
+  reviewUrl?: string
+  wikidataUrl: string
+}
+
+export interface LocalGameInfo {
+  status: 'pending' | 'matched' | 'unmatched' | 'error' | 'disabled' | 'ignored'
+  revision: number
+  match?: LocalGameCandidate
+  updatedAt?: number
+  manual?: boolean
+  identifiedBy?: 'index' | 'discord'
+  compatibility?: LocalCompatibility
+  drm?: LocalDrm
+  ign?: LocalIgn
+}
+export type LocalMatchChoice =
+  | 'retry'
+  | 'clear'
+  | Pick<LocalGameCandidate, 'source' | 'id'>
+export type LocalSource = 'store' | 'protondb' | 'ign' | 'review' | 'wikidata'
+
 export interface GameSummary {
+  localInfo?: LocalGameInfo
   heroUrl?: string
   tagline?: string
   featured?: boolean
@@ -120,6 +166,7 @@ export interface DownloadTask {
 }
 
 export interface Settings {
+  localMetadata?: boolean
   language?: string
   startOnBoot?: boolean
   minimiseToTray?: boolean
@@ -196,6 +243,8 @@ export type DownloadAction =
   | 'retry'
   | 'open'
 export type NativeAction =
+  | 'import-detection'
+  | 'remove-detection'
   | 'open-config'
   | 'open-downloads'
   | 'export'
@@ -207,6 +256,7 @@ export type NativeAction =
   | 'steam-key'
   | 'add-local'
 export interface NativeInfo {
+  detectionCount?: number
   folders: string[]
   diskFreeBytes?: number
   diskTotalBytes?: number
@@ -227,6 +277,9 @@ export interface EmberSnapshot {
 }
 
 export interface EmberBridge {
+  localCandidates(id: string, query: string): Promise<LocalGameCandidate[]>
+  localMatch(id: string, choice: LocalMatchChoice): Promise<void>
+  localSource(id: string, link: LocalSource): Promise<void>
   snapshot(): Promise<EmberSnapshot>
   refresh(provider?: ProviderId): Promise<void>
   connect(provider: ProviderId): Promise<void>

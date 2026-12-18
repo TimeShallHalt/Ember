@@ -13,6 +13,9 @@ declare module 'common/types/ipc' {
     'ember:connect': EmberBridge['connect']
     'ember:disconnect': EmberBridge['disconnect']
     'ember:detail': EmberBridge['detail']
+    'ember:local-candidates': EmberBridge['localCandidates']
+    'ember:local-match': EmberBridge['localMatch']
+    'ember:local-source': EmberBridge['localSource']
     'ember:search': EmberBridge['search']
     'ember:action': EmberBridge['action']
     'ember:download': EmberBridge['download']
@@ -94,6 +97,18 @@ export function initEmberBridge(
   addHandler(
     'ember:detail',
     trusted((id, game) => runtime.detail(id, game))
+  )
+  addHandler(
+    'ember:local-candidates',
+    trusted((id, query) => runtime.localCandidates(id, query))
+  )
+  addHandler(
+    'ember:local-match',
+    trusted((id, choice) => runtime.localMatch(id, choice))
+  )
+  addHandler(
+    'ember:local-source',
+    trusted((id, link) => runtime.localSource(id, link))
   )
   addHandler(
     'ember:search',

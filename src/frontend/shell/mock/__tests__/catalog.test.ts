@@ -1,4 +1,5 @@
 import { mockAccounts, mockDownloads, mockEntries, mockGames } from '..'
+import { applyMockInfo, mockEditions } from '../localInfo'
 import artwork from '../artwork.json'
 
 describe('development catalog', () => {
@@ -103,5 +104,48 @@ describe('development catalog', () => {
     expect(reset.developers).not.toContain('test')
     expect(reset.tags.length).toBeGreaterThan(0)
     expect(reset.gallery.length).toBeGreaterThan(0)
+  })
+
+  it('keeps local identity, play history and actions when replacing a match', () => {
+    const games = mockGames()
+    const local = games.find((game) => game.provider === 'local')!
+    const other = games.find((game) => !game.owned && game.provider === 'epic')!
+    const [replacement] = mockEditions(other)
+    const {
+      title,
+      id,
+      provider,
+      installed,
+      owned,
+      sessions,
+      playtimeMinutes,
+      sizeBytes
+    } = local
+    const identity = {
+      title,
+      id,
+      provider,
+      installed,
+      owned,
+      sessions,
+      playtimeMinutes,
+      sizeBytes
+    }
+    applyMockInfo(local, replacement, true)
+    expect(local).toMatchObject(identity)
+    expect(local.localInfo).toMatchObject({
+      manual: true,
+      revision: 2,
+      match: replacement.match
+    })
+    expect(local.description).toBe(other.description)
+    expect(local.price).toBeUndefined()
+    expect(local.features).not.toContain('Cloud saves')
+    applyMockInfo(local, 'ignored')
+    expect(local).toMatchObject(identity)
+    expect(local.localInfo).toEqual({ status: 'ignored', revision: 3 })
+    expect(local.gallery).toHaveLength(0)
+    expect(local.coverUrl).toBeUndefined()
+    expect(other.coverUrl).toBeTruthy()
   })
 })

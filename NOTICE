@@ -17,6 +17,13 @@ download scheduling, sandboxed preload bridge and native preferences.
 Added development fixtures, Storybook, packaging checks and integration tests.
 See FORK.md for scope and build notes.
 
+2026-12-18
+Added local game identification, catalog metadata, Linux compatibility and
+edition-specific disclosure summaries. Local detection uses a reduced index
+from the Ludusavi project by Matthew T. Kennerly, distributed under the MIT
+license. See build/licenses/ludusavi.LICENSE in a packaged application.
+External data sources are described in PROVIDERS.md.
+
 Archivo and Inter variable fonts are distributed with their respective
 SIL Open Font License texts. The accompanying helper programs retain their own
 licenses and copyrights. See build/licenses/HELPERS.txt for release and source links and

@@ -31,22 +31,30 @@ export function Toggle({
   field,
   checked,
   onChange,
+  describedBy,
+  busy,
   disabled
 }: {
   field: Field
   checked: boolean
   onChange: (next: boolean) => void
+  describedBy?: string
+  busy?: boolean
   disabled?: boolean
 }) {
   return (
     <button
       aria-label={fieldTitle(field)}
+      aria-describedby={describedBy}
       className="pref-toggle"
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-disabled={busy || undefined}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        if (!busy) onChange(!checked)
+      }}
     />
   )
 }
