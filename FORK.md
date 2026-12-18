@@ -99,4 +99,3 @@ The Windows unpacked app and the Linux archive on Debian 13 under WSL2 passed is
 - One transfer can run per store manager. Independent stores can run concurrently. The bundled helpers expose no common bandwidth cap. Speed limits and scheduled caps work in the development preview only.
 - A folder scan searches two levels beneath each selected root, with limits of 5,000 entries and 100 candidates per root. Use **Add game** for missed executables. Removing a local entry preserves the files. Settings exports exclude credentials. Imports preserve startup and folder selections.
 - Launcher menus are English. Language preferences affect supported desktop dialogs, tray labels and store details. Debug adds verbose logging. Other log levels share the standard backend mode. Start on boot requires a packaged application.
-

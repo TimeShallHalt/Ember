@@ -37,6 +37,7 @@ Open [the local preview](http://127.0.0.1:5173/?demo=all#/). Press **F8** to swi
 
 ## Project
 
+- [Project map for contributors and parallel work](PROJECT.md)
 - [Build instructions, architecture, verification and limitations](FORK.md)
 - [Provider capabilities and integration example](PROVIDERS.md)
 - [Screenshot coverage](screenshots/README.md) and [development artwork sources](src/frontend/shell/mock/README.md)

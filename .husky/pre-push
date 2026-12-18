@@ -1,2 +1,2 @@
 #!/bin/bash
-pnpm codecheck && pnpm lint && pnpm prettier && pnpm i18n --fail-on-update
+pnpm run codecheck && pnpm run lint:ember && pnpm run test:ci

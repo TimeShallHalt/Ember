@@ -58,10 +58,12 @@ representative at an online or offline event.
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-flavioislima@gmail.com.
-All complaints will be reviewed and investigated promptly and fairly.
+To report abusive, harassing, or otherwise unacceptable behavior on GitHub,
+open the menu on the relevant content and select **Report content**. Choose
+**Report to repository admins** if available. You can also
+[report abuse to GitHub Support](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
+Keep incident details out of public issues and pull requests.
+Community leaders will review reports they receive promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.
