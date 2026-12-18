@@ -193,7 +193,7 @@ async function isEpicServiceOffline(
     title: `${type} ${t('epic.offline-notification-title', 'offline')}`,
     body: t(
       'epic.offline-notification-body',
-      'Heroic will maybe not work probably!'
+      'Some Epic Games features may be unavailable.'
     ),
     urgency: 'normal',
     timeoutType: 'default',
@@ -229,11 +229,10 @@ async function isEpicServiceOffline(
 
 const showAboutWindow = () => {
   app.setAboutPanelOptions({
-    applicationName: 'Heroic Games Launcher',
+    applicationName: 'Ember',
     applicationVersion: getHeroicVersion(),
-    copyright: 'GPL V3',
-    iconPath: windowIcon,
-    website: 'https://heroicgameslauncher.com'
+    copyright: 'GPL-3.0-only · Ember contributors',
+    iconPath: windowIcon
   })
   return app.showAboutPanel()
 }
@@ -557,7 +556,7 @@ function constructAndUpdateRPC(gameInfo: GameInfo): RpcClient {
     clientId: '852942976564723722'
   })
 
-  const versionText = `Heroic ${app.getVersion()}`
+  const versionText = `Ember ${app.getVersion()}`
 
   const image = gameInfo.art_icon || gameInfo.art_square
   const title = gameInfo.title
@@ -579,7 +578,7 @@ function constructAndUpdateRPC(gameInfo: GameInfo): RpcClient {
       name: title,
       type: 0,
       startTimestamp: Date.now(),
-      state: 'via Heroic on ' + getFormattedOsName(),
+      state: 'via Ember on ' + getFormattedOsName(),
       statusDisplayType: 0, // Use game title for name plate
       ...overrides
     })
@@ -1293,7 +1292,7 @@ export async function checkRosettaInstall() {
       title: i18next.t('box.warning.rosetta.title', 'Rosetta not found'),
       message: i18next.t(
         'box.warning.rosetta.message',
-        'Heroic requires Rosetta to run correctly on macOS with Apple Silicon chips. Please install it from the macOS terminal using the following command: "softwareupdate --install-rosetta" and restart Heroic. '
+        'Ember requires Rosetta to run correctly on macOS with Apple Silicon chips. Please install it from the macOS terminal using the following command: "softwareupdate --install-rosetta" and restart Ember. '
       ),
       buttons: ['OK'],
       icon: windowIcon
@@ -1585,7 +1584,7 @@ export const writeConfig = async (
   config: Partial<AppSettings>
 ) => {
   logInfo(
-    `Writing config for ${appName === 'default' ? 'Heroic' : appName}`,
+    `Writing config for ${appName === 'default' ? 'Ember' : appName}`,
     LogPrefix.Backend
   )
   const oldConfig =

@@ -1,28 +1,31 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { contextBridge } from 'electron'
-import api from './api'
-import { flatpakRuntimeVersion, isFlatpak, isSteamDeck, isSteamDeckGameMode } from 'backend/constants/environment'
+import type { EmberBridge } from 'common/types/ember'
+import { frontendListenerSlot, makeHandlerInvoker, makeListenerCaller } from './ipc'
 
-contextBridge.exposeInMainWorld('api', api)
-contextBridge.exposeInMainWorld('isSteamDeckGameMode', isSteamDeckGameMode)
-contextBridge.exposeInMainWorld('isFlatpak', isFlatpak)
-contextBridge.exposeInMainWorld('isSteamDeck', isSteamDeck)
-contextBridge.exposeInMainWorld('platform', process.platform)
-contextBridge.exposeInMainWorld('isE2ETesting', process.env.CI === 'e2e')
-contextBridge.exposeInMainWorld('flatpakRuntimeVersion', flatpakRuntimeVersion)
-
-if (navigator.userAgent.includes('Windows')) {
-  Object.defineProperty(navigator, 'platform', {
-    get: function () {
-      return 'Win32'
-    },
-    set: function (a) {}
-  })
-
-  Object.defineProperty(navigator, 'userAgentData', {
-    get: function () {
-      return null
-    },
-    set: function (a) {}
-  })
+// Expose a fixed set of typed operations. No raw IPC channel, Node objects,
+// credentials or event handles should cross into the renderer.
+const ember: EmberBridge = {
+  snapshot: makeHandlerInvoker('ember:snapshot'),
+  refresh: makeHandlerInvoker('ember:refresh'),
+  connect: makeHandlerInvoker('ember:connect'),
+  disconnect: makeHandlerInvoker('ember:disconnect'),
+  detail: makeHandlerInvoker('ember:detail'),
+  search: makeHandlerInvoker('ember:search'),
+  action: makeHandlerInvoker('ember:action'),
+  download: makeHandlerInvoker('ember:download'),
+  settings: makeHandlerInvoker('ember:settings'),
+  gameSettings: makeHandlerInvoker('ember:game-settings'),
+  saveGameSettings: makeHandlerInvoker('ember:save-game-settings'),
+  pickFolder: makeHandlerInvoker('ember:pick-folder'),
+  scan: makeHandlerInvoker('ember:scan'),
+  info: makeHandlerInvoker('ember:info'),
+  native: makeHandlerInvoker('ember:native'),
+  onChange: (listener) => frontendListenerSlot('ember:change')((_event, snapshot) => listener(snapshot))
 }
+
+contextBridge.exposeInMainWorld('ember', ember)
+window.addEventListener('DOMContentLoaded', () => makeListenerCaller('frontendReady')(), { once: true })
+
+const connectivity = makeListenerCaller('connectivity-changed')
+window.addEventListener('online', () => connectivity('check-online'))
+window.addEventListener('offline', () => connectivity('offline'))

@@ -1,0 +1,31 @@
+Ember helper programs
+
+ember-helpers.json lists each binary download and its SHA-256 digest.
+The source links below point to the matching upstream Git tags. Clone
+with --recurse-submodules to include dependencies pinned by each project.
+
+Legendary 0.21.1 (legendary, legendary.exe)
+GPL-3.0-or-later  |  legendary.LICENSE
+Release  https://github.com/legendary-gl/legendary/releases/tag/0.21.1
+Source   https://github.com/legendary-gl/legendary/tree/0.21.1
+
+Heroic GOGdl v1.3.0 (gogdl, gogdl.exe)
+GPLv3  |  heroic-gogdl.LICENSE
+Release  https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/tag/v1.3.0
+Source   https://github.com/Heroic-Games-Launcher/heroic-gogdl/tree/v1.3.0
+
+Nile v1.2.0 (nile, nile.exe)
+GPLv3  |  nile.LICENSE
+Release  https://github.com/imLinguin/nile/releases/tag/v1.2.0
+Source   https://github.com/imLinguin/nile/tree/v1.2.0
+
+Comet v0.2.0 (comet, comet.exe, GalaxyCommunication.exe)
+GPLv3  |  comet.LICENSE
+Release  https://github.com/imLinguin/comet/releases/tag/v0.2.0
+Source   https://github.com/imLinguin/comet/tree/v0.2.0
+
+Heroic Epic Integration v0.4 (EpicGamesLauncher.exe)
+MIT  |  heroic-epic-integration.LICENSE
+Copyright (c) 2025 Etaash Mathamsetty
+Release  https://github.com/BananaWorks07/heroic-epic-integration/releases/tag/v0.4
+Source   https://github.com/BananaWorks07/heroic-epic-integration/tree/v0.4

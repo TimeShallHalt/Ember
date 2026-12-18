@@ -1,0 +1,76 @@
+.emb-game-settings {
+  max-width: 880px;
+}
+.emb-game-settings h2 {
+  margin-bottom: var(--space-4);
+}
+.emb-game-settings__row {
+  display: grid;
+  grid-template-columns: minmax(150px, 32%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 64px;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.emb-game-settings__row label {
+  font-weight: 500;
+}
+.emb-game-settings__row input[type='text'],
+.emb-game-settings__row textarea {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  padding: var(--space-2) var(--space-3);
+  font-size: 14px;
+  width: 100%;
+}
+.emb-game-settings__row textarea {
+  resize: vertical;
+  font-family: monospace;
+}
+.emb-game-settings__row input::placeholder,
+.emb-game-settings__row textarea::placeholder {
+  color: var(--text-secondary);
+}
+.emb-game-settings__row small {
+  color: var(--danger);
+}
+.emb-game-settings__row .e-button {
+  color: var(--text-secondary);
+}
+.emb-game-settings__row input[role='switch'] {
+  appearance: none;
+  cursor: pointer;
+  width: 40px;
+  padding: 3px;
+  margin: 0;
+  background: var(--border-strong);
+  border-radius: var(--radius-full);
+  transition: background-color var(--dur-micro) var(--ease);
+}
+.emb-game-settings__row input[role='switch']::before {
+  content: '';
+  display: block;
+  height: 16px;
+  width: 16px;
+  border-radius: var(--radius-full);
+  background: var(--text-primary);
+}
+.emb-game-settings__row input[role='switch']:checked {
+  background: var(--accent);
+}
+.emb-game-settings__row input[role='switch']:checked::before {
+  margin-left: auto;
+  background: var(--on-accent);
+}
+@container (max-width: 520px) {
+  .emb-game-settings__row {
+    grid-template-columns: 1fr auto;
+  }
+  .emb-game-settings__row label {
+    grid-column: 1 / -1;
+  }
+}

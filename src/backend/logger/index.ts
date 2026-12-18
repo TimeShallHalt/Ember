@@ -1,6 +1,5 @@
 import { GameConfig } from 'backend/game_config'
 import { GlobalConfig } from 'backend/config'
-import { formatSystemInfo, getSystemInfo } from 'backend/utils/systeminfo'
 import { backendEvents } from 'backend/backend_events'
 
 import { LogPrefix, RunnerToLogPrefixMap } from './constants'
@@ -86,8 +85,10 @@ function init() {
       { forceLog: true }
     )
 
+  // Full diagnostics start every provider binary and query graphics drivers.
+  // Keep that work on the explicit diagnostics and game launch paths.
   heroicLogWriter.logInfo(
-    ['System Information:', getSystemInfo().then(formatSystemInfo)],
+    ['Ember', process.platform, process.arch, process.versions.electron],
     LogPrefix.Backend
   )
 

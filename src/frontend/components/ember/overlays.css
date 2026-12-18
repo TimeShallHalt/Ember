@@ -1,0 +1,156 @@
+.e-modal {
+  width: min(480px, 100% - 2 * var(--space-4));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  margin: auto;
+  padding: var(--space-5);
+  color: var(--text-primary);
+  background: var(--bg-overlay);
+  border: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elev-4);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.e-modal[open] {
+  animation: e-appear var(--dur-base) var(--ease);
+}
+.e-modal::backdrop {
+  background: var(--scrim);
+}
+.e-modal__head,
+.e-modal__actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+.e-modal__head {
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+.e-modal__head h2 {
+  font-size: 24px;
+}
+.e-modal__head > button {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.e-modal__actions {
+  justify-content: flex-end;
+  margin-top: var(--space-5);
+}
+.e-modal p {
+  color: var(--text-secondary);
+}
+.e-sheet {
+  height: 100dvh;
+  width: min(480px, 100%);
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+.e-sheet[open] {
+  animation-name: e-slide-in;
+}
+@keyframes e-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes e-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.e-collection label {
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  font-size: 14px;
+}
+.e-collection input,
+.e-collection select {
+  width: 100%;
+  height: 40px;
+  padding-inline: var(--space-3);
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+}
+.e-collection [role='alert'] {
+  color: var(--danger);
+}
+
+.e-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: min(224px, 100vw - var(--space-4));
+  max-height: calc(100dvh - var(--space-4));
+  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-overlay);
+  color: var(--text-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elev-3);
+  animation: e-appear var(--dur-micro) var(--ease);
+}
+.e-menu button {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+  align-items: center;
+  border-radius: var(--radius-sm);
+  font: 500 14px/1.3 var(--font-body);
+}
+.e-menu button svg {
+  width: 17px;
+  height: 17px;
+}
+.e-menu button:enabled:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+.e-menu button:disabled {
+  color: var(--text-disabled);
+}
+.e-menu__danger {
+  color: var(--danger);
+}
+
+.e-toast-stack {
+  position: fixed;
+  z-index: 1100;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  max-width: min(420px, 100vw - 2 * var(--space-5));
+  display: grid;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+.e-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  color: var(--text-primary);
+  background-color: var(--bg-overlay);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-md);
+  box-shadow: var(--elev-3);
+  animation: e-appear var(--dur-base) var(--ease);
+}
+.e-toast > span {
+  flex: 1;
+}
+.e-toast--error > svg {
+  color: var(--danger);
+  flex-shrink: 0;
+}

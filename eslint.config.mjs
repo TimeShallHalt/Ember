@@ -8,6 +8,7 @@ import prettier from 'eslint-config-prettier'
 import { importX } from 'eslint-plugin-import-x'
 
 export default tseslint.config(
+  { settings: { react: { version: 'detect' } } },
   eslint.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   importX.flatConfigs.recommended,
@@ -78,6 +79,40 @@ export default tseslint.config(
     }
   },
   {
-    ignores: ['build/', '**/*.js', 'eslint.config.mjs', '.github/scripts/']
+    files: ['**/*.cjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      globals: {
+        getComputedStyle: 'readonly',
+        URLSearchParams: 'readonly',
+        document: 'readonly',
+        innerHeight: 'readonly',
+        innerWidth: 'readonly',
+        require: 'readonly',
+        process: 'readonly',
+        __dirname: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        AbortSignal: 'readonly',
+        fetch: 'readonly',
+        URL: 'readonly',
+        setTimeout: 'readonly'
+      }
+    },
+    rules: { '@typescript-eslint/no-require-imports': 'off' }
+  },
+  {
+    ignores: [
+      'dist/',
+      'ember-test-results/',
+      'playwright-report/',
+      'storybook-static/',
+      'test-results/',
+      'screenshots/',
+      'build/',
+      '**/*.js',
+      'eslint.config.mjs',
+      '.github/scripts/'
+    ]
   }
 )

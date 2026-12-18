@@ -12,7 +12,12 @@
     "electron.vite.config.ts",
     "meta/**/*.ts",
     "meta/**/*.mts",
-    "eslint.config.mjs"
+    "eslint.config.mjs",
+    "playwright.ember.config.ts",
+    "playwright.ui.config.ts",
+    "vite.ember.config.ts",
+    ".storybook/**/*.ts",
+    ".storybook/**/*.tsx"
   ],
   "exclude": []
 }

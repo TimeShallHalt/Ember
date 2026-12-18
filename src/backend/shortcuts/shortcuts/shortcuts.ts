@@ -16,7 +16,6 @@ import { logError, logInfo, LogPrefix } from 'backend/logger'
 import { GlobalConfig } from '../../config'
 import { GameInfo } from 'common/types'
 import { getIcon } from '../utils'
-import { addNonSteamGame } from '../nonesteamgame/nonesteamgame'
 import { buildMacOsShortcutLaunchCommand } from './macos_shortcut'
 import sanitize from 'sanitize-filename'
 import { libraryManagerMap } from 'backend/storeManagers'
@@ -32,20 +31,18 @@ import type { Game } from 'common/types/game_manager'
  * @public
  */
 async function addShortcuts(game: Game, fromMenu?: boolean) {
+  const { addDesktopShortcuts, addStartMenuShortcuts } =
+    GlobalConfig.get().getSettings()
+  if (!addDesktopShortcuts && !addStartMenuShortcuts && !fromMenu) return
+
   const gameInfo = game.getGameInfo()
-  if (gameInfo.install.is_dlc) return
+  // The local manager may invoke the hook before committing its record.
+  if (!gameInfo.install || gameInfo.install.is_dlc || !gameInfo.title) return
 
   const { app_name, runner, title } = gameInfo
 
   logInfo(`Adding shortcuts for ${title}`, LogPrefix.Backend)
-  const { addDesktopShortcuts, addStartMenuShortcuts, addSteamShortcuts } =
-    GlobalConfig.get().getSettings()
-
-  if (addSteamShortcuts) {
-    addNonSteamGame(game)
-  }
-
-  const launchWithProtocol = `heroic://launch?appName=${app_name}&runner=${runner}`
+  const launchWithProtocol = `ember://launch?appName=${encodeURIComponent(app_name)}&runner=${runner}`
   const [desktopFile, menuFile] = shortcutFiles(gameInfo.title)
   if (!desktopFile || !menuFile) {
     return
@@ -123,17 +120,20 @@ Categories=Game;
  */
 async function removeShortcuts(game: Game) {
   const gameInfo = game.getGameInfo()
-  if (gameInfo.install.is_dlc) return
+  if (!gameInfo.install || gameInfo.install.is_dlc || !gameInfo.title) return
+
+  const { addDesktopShortcuts, addStartMenuShortcuts } =
+    GlobalConfig.get().getSettings()
 
   const [desktopFile, menuFile] = shortcutFiles(gameInfo.title)
 
-  if (desktopFile && !isMac) {
+  if (desktopFile && !isMac && addDesktopShortcuts) {
     unlink(desktopFile, () =>
       logInfo('Desktop shortcut removed', LogPrefix.Backend)
     )
   }
 
-  if (menuFile) {
+  if (menuFile && addStartMenuShortcuts) {
     if (isMac) {
       rm(menuFile, { recursive: true, force: true }, () =>
         logInfo('Applications shortcut removed', LogPrefix.Backend)

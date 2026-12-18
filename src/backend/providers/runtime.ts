@@ -1,0 +1,535 @@
+import { BrowserWindow, net } from 'electron'
+import type {
+  Account,
+  Capability,
+  DownloadAction,
+  EmberSnapshot,
+  GameAction,
+  GameSummary,
+  LaunchSettings,
+  LibraryEntry,
+  NativeAction,
+  ProviderId,
+  Settings
+} from 'common/types/ember'
+import { isOnline, onConnectivityChange } from 'backend/online_monitor'
+import { appFolder } from 'backend/constants/paths'
+import { NativeActivity } from './nativeActivity'
+import { allProviders, getProvider } from './registry'
+import type { Provider } from './types'
+import {
+  controlTask,
+  listTasks,
+  registerBuiltins,
+  setDownloadLimit,
+  subscribeTasks
+} from './official'
+import { NativeSettings } from './native'
+import { focusInstalledGame } from './nativeFocus'
+import { readLaunchSettings, writeLaunchSettings } from './nativeGame'
+import { scanLibrary, showFolder } from './nativeLibrary'
+import { gameId, searchText } from './nativeValidation'
+
+type ProviderState = {
+  account: Account
+  games: GameSummary[]
+  entries: LibraryEntry[]
+  catalog: GameSummary[]
+}
+
+function requireCapability(provider: Provider, capability: Capability) {
+  if (!provider.capabilities.has(capability)) {
+    throw new Error('This action is not supported by this provider.')
+  }
+}
+
+function emptyState(provider: Provider): ProviderState {
+  return {
+    account: {
+      provider: provider.id,
+      providerName: provider.displayName,
+      capabilities: [...provider.capabilities],
+      connected: false
+    },
+    games: [],
+    entries: [],
+    catalog: []
+  }
+}
+
+export class EmberRuntime {
+  private readonly state = new Map<ProviderId, ProviderState>()
+  private readonly settings: NativeSettings
+  private readonly jobs = new Set<string>()
+  private readonly busy = new Set<ProviderId>()
+  private readonly running = new Map<string, EmberSnapshot['running'][number]>()
+  private readonly errors = new Map<ProviderId, string>()
+  private readonly knownResults = new Map<string, GameSummary>()
+  private readonly started: Promise<void>
+  private online = net.isOnline()
+  private initialized = false
+  private storesReady = false
+  private searchRequest?: AbortController
+  private pending?: NodeJS.Timeout
+
+  constructor(
+    private readonly window: BrowserWindow,
+    private readonly changed: (snapshot: EmberSnapshot) => void,
+    private readonly managersReady: Promise<unknown> = Promise.resolve()
+  ) {
+    registerBuiltins()
+    this.settings = new NativeSettings(window)
+    setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)
+    for (const provider of allProviders())
+      this.state.set(provider.id, emptyState(provider))
+    this.started = this.start()
+    // Hydrate disk records without waiting for remote manager initialization.
+    void Promise.all([this.started, this.managersReady]).then(() => {
+      this.storesReady = true
+      if (!window.isDestroyed() && isOnline()) this.warm()
+    })
+    const unsubscribe = subscribeTasks(() => this.notify(300))
+    window.once('closed', () => {
+      unsubscribe()
+      this.searchRequest?.abort()
+      clearTimeout(this.pending)
+    })
+    onConnectivityChange((status) => {
+      if (window.isDestroyed() || status === 'check-online') return
+      this.online = status === 'online'
+      this.notify()
+      if (this.online && this.storesReady) this.warm()
+    })
+  }
+
+  private async start() {
+    await Promise.all([
+      this.settings.refreshKey(),
+      ...allProviders().map((provider) =>
+        this.readLibrary(provider).catch(() => {
+          this.errors.set(
+            provider.id,
+            `Could not read the ${provider.displayName} library.`
+          )
+        })
+      )
+    ])
+    this.initialized = true
+  }
+
+  private warm() {
+    for (const provider of allProviders()) {
+      const current = this.state.get(provider.id)
+      if (!current?.account.connected || this.busy.has(provider.id)) continue
+      void this.sync(provider, true).catch(() => undefined)
+    }
+  }
+
+  private notify(delay = 20) {
+    if (!this.initialized || this.pending || this.window.isDestroyed()) return
+    this.pending = setTimeout(() => {
+      this.pending = undefined
+      if (!this.window.isDestroyed()) this.changed(this.view())
+    }, delay)
+  }
+
+  private view(): EmberSnapshot {
+    const stores = [...this.state.values()]
+    return {
+      accounts: stores.map(({ account }) => ({
+        ...account,
+        syncing: this.busy.has(account.provider)
+      })),
+      games: stores.flatMap(({ games, catalog }) => [...games, ...catalog]),
+      entries: stores.flatMap((store) => store.entries),
+      downloads: listTasks(),
+      settings: this.settings.current,
+      running: [...this.running.values()],
+      offline: !this.online,
+      errors: [...this.errors.values()]
+    }
+  }
+
+  async snapshot() {
+    await this.started
+    return this.view()
+  }
+
+  /** Read only local caches on startup, and never clear a good library on network failure. */
+  private async readLibrary(provider: Provider, remote = false) {
+    const previous = this.state.get(provider.id)
+    const account = await provider.refreshAccount()
+    const canRead =
+      account.connected || provider.id === 'steam' || provider.id === 'local'
+    const games =
+      !canRead || !provider.capabilities.has('library')
+        ? []
+        : !remote && provider.listCachedLibrary
+          ? await provider.listCachedLibrary()
+          : await provider.listLibrary()
+    let entries: LibraryEntry[] = []
+    if (games.length) {
+      entries = provider.listEntries
+        ? await provider.listEntries()
+        : (
+            await Promise.all(
+              games.map((game) => provider.getLibraryEntry(game.id))
+            )
+          ).filter((entry): entry is LibraryEntry => !!entry)
+    }
+    const ids = new Set(games.map(({ id }) => id))
+    const catalog = account.connected
+      ? (previous?.catalog || []).filter((game) => !ids.has(game.id))
+      : []
+    this.state.set(provider.id, {
+      account: {
+        ...(remote ? await provider.refreshAccount() : account),
+        providerName: provider.displayName,
+        capabilities: [...provider.capabilities]
+      },
+      games,
+      entries,
+      catalog
+    })
+  }
+
+  private async catalog(provider: Provider) {
+    const current = this.state.get(provider.id)
+    if (
+      !this.online ||
+      !current?.account.connected ||
+      !provider.capabilities.has('store')
+    )
+      return
+    const ids = new Set(current.games.map((game) => game.id))
+    const games = await provider.search('', 1)
+    if (this.state.get(provider.id) !== current) return
+    current.catalog = games.filter((game) => !game.owned && !ids.has(game.id))
+  }
+
+  private async sync(provider: Provider, explicit: boolean) {
+    if (this.busy.has(provider.id)) return
+    this.busy.add(provider.id)
+    this.errors.delete(provider.id)
+    this.notify()
+    try {
+      const connected = this.state.get(provider.id)?.account.connected
+      if (explicit && connected && this.online && provider.sync) {
+        await this.managersReady
+        await provider.sync()
+      }
+      await this.readLibrary(provider, this.online)
+      if (
+        this.online &&
+        this.settings.current.autoUpdatePolicy === 'auto' &&
+        provider.capabilities.has('update')
+      ) {
+        for (const game of this.state.get(provider.id)?.entries || []) {
+          const token = provider.id + ':' + game.gameId
+          if (
+            !game.installed ||
+            !game.updateAvailable ||
+            this.running.has(token) ||
+            this.jobs.has(token)
+          )
+            continue
+          void this.action(provider.id, game.gameId, 'update').catch(() => {
+            this.errors.set(
+              provider.id,
+              'An automatic update failed. Check Downloads.'
+            )
+            this.notify()
+          })
+        }
+      }
+      this.notify()
+      await this.catalog(provider)
+    } catch (error) {
+      this.errors.set(
+        provider.id,
+        `Could not refresh ${provider.displayName}. Showing cached games.`
+      )
+      throw error
+    } finally {
+      this.busy.delete(provider.id)
+      this.notify()
+    }
+  }
+
+  async refresh(id?: ProviderId) {
+    await this.started
+    if (id !== undefined) return this.sync(getProvider(id), true)
+    await Promise.all(
+      allProviders().map((provider) => this.sync(provider, true))
+    )
+  }
+
+  async account(id: ProviderId, connect: boolean) {
+    await this.started
+    if (id === 'local') {
+      if (connect) await this.native('add-local')
+      return
+    }
+    if (this.busy.has(id))
+      throw new Error('Wait for the current sync to finish.')
+    const provider = getProvider(id)
+    this.busy.add(id)
+    this.notify()
+    try {
+      if (connect) await provider.authenticate()
+      else await provider.disconnect()
+      this.searchRequest?.abort()
+      this.knownResults.clear()
+      this.state.set(id, emptyState(provider))
+      this.errors.delete(id)
+      await this.settings.refreshKey()
+      await this.readLibrary(provider)
+    } finally {
+      this.busy.delete(id)
+      this.notify()
+    }
+    if (connect) void this.sync(provider, false).catch(() => undefined)
+  }
+
+  async search(input: string) {
+    const term = searchText.parse(input).trim()
+    this.searchRequest?.abort()
+    if (!term) return []
+    const { signal } = (this.searchRequest = new AbortController())
+    await this.started
+    const results = await Promise.all(
+      allProviders().map(async (provider) => {
+        if (
+          signal.aborted ||
+          !this.state.get(provider.id)?.account.connected ||
+          !provider.capabilities.has('search')
+        )
+          return []
+        if (provider.capabilities.has('store') && !this.online) return []
+        return provider.search(term, 1, signal).catch(() => [])
+      })
+    )
+    if (signal.aborted) return []
+    const games = results.flat()
+    this.remember(games)
+    return games
+  }
+
+  private remember(games: GameSummary[]) {
+    for (const game of games) {
+      this.knownResults.set(game.provider + ':' + game.id, game)
+    }
+    while (this.knownResults.size > 1000) {
+      const key = this.knownResults.keys().next().value
+      if (key !== undefined) this.knownResults.delete(key)
+    }
+  }
+
+  private game(id: ProviderId, key: string) {
+    gameId.parse(key)
+    const provider = getProvider(id)
+    const state = this.state.get(id)
+    const libraryGame = state?.games.find((game) => game.id === key)
+    const game =
+      libraryGame ??
+      state?.catalog.find((game) => game.id === key) ??
+      this.knownResults.get(id + ':' + key)
+    if (!game) throw new Error('Game unavailable. Refresh your library.')
+    const entry = state?.entries.find((item) => item.gameId === key)
+    const activity = new NativeActivity(
+      appFolder,
+      id,
+      state?.account.displayName,
+      key
+    )
+    return { provider, game, entry, inLibrary: !!libraryGame, activity }
+  }
+
+  async detail(id: ProviderId, key: string) {
+    await this.started
+    const { provider, inLibrary, activity } = this.game(id, key)
+    const detail = await provider.getDetail(key)
+    if (detail.dlc)
+      this.remember(detail.dlc.filter((game) => game.provider === id))
+    return inLibrary ? activity.include(detail) : detail
+  }
+
+  async action(id: ProviderId, key: string, action: GameAction) {
+    await this.started
+    const { provider, game, entry, inLibrary, activity } = this.game(id, key)
+    const historyError = () => {
+      this.errors.set(
+        id,
+        'Could not save activity. Check storage and folder permissions.'
+      )
+      this.notify()
+    }
+    const token = id + ':' + key
+    if (action === 'buy') {
+      requireCapability(provider, 'store')
+      if (!provider.buy || game.owned)
+        throw new Error('Store checkout unavailable.')
+      return provider.buy(key)
+    }
+    // Some managers surface owned DLC only inside its parent's detail.
+    if (!inLibrary) {
+      const addon =
+        game.owned && (action === 'install' || action === 'retry')
+          ? await provider.getLibraryEntry(key)
+          : undefined
+      if (
+        !addon ||
+        addon.installed ||
+        addon.gameId !== key ||
+        addon.provider !== id
+      )
+        throw new Error('Game unavailable. Refresh your library.')
+    }
+    if (action === 'show-folder') return showFolder(entry?.installPath)
+    if (action === 'focus' || (action === 'play' && this.running.has(token))) {
+      if (
+        this.running.has(token) &&
+        !(await focusInstalledGame(entry?.installPath)) &&
+        this.running.has(token) &&
+        !this.window.isDestroyed()
+      )
+        this.window.minimize()
+      return
+    }
+    if (this.running.has(token))
+      throw new Error('Close this game before changing its installation.')
+    if (this.jobs.has(token)) return
+    if (action === 'play') {
+      requireCapability(provider, 'launch')
+      if (!game.installed) throw new Error('This game is not installed.')
+      this.running.set(token, { provider: id, gameId: key })
+      this.notify()
+      try {
+        const startedAt = Date.now()
+        const code = await provider.launch(key)
+        // Steam supplies no process handle or session duration.
+        if (code === 0)
+          await activity
+            .log(id === 'steam' ? { label: 'Opened in Steam' } : { startedAt })
+            .catch(historyError)
+      } finally {
+        this.running.delete(token)
+        this.notify()
+        await this.readLibrary(provider)
+        this.notify()
+      }
+      return
+    }
+    this.jobs.add(token)
+    try {
+      if (action === 'uninstall') {
+        requireCapability(provider, 'uninstall')
+        if (!entry?.installed) throw new Error('This game is not installed.')
+        await provider.uninstall(key)
+        await activity.log({ label: 'Uninstalled' }).catch(historyError)
+      } else {
+        if (!['install', 'update', 'retry'].includes(action))
+          throw new Error('Unknown game action.')
+        const update =
+          action === 'update' || (action === 'retry' && game.installed)
+        requireCapability(provider, update ? 'update' : 'install')
+        if (!game.owned || update !== game.installed)
+          throw new Error('Game state changed. Refresh your library.')
+        const task = update
+          ? provider.update(key)
+          : provider.install(key, {
+              path: this.settings.installPath(provider.id),
+              platform: process.platform === 'linux' ? 'linux' : 'windows'
+            })
+        for await (const event of task) {
+          if (event.type === 'error') throw new Error(event.message)
+          if (event.type === 'done')
+            await activity
+              .log({ label: update ? 'Updated' : 'Installed' })
+              .catch(historyError)
+          this.notify(300)
+        }
+      }
+      await this.readLibrary(provider)
+    } finally {
+      this.jobs.delete(token)
+      this.notify()
+    }
+  }
+
+  async download(id: string, action: DownloadAction) {
+    const task = listTasks().find((item) => item.id === id)
+    if (!task) throw new Error('Download no longer available.')
+    if (action === 'open') {
+      if (task.state !== 'complete')
+        throw new Error('Game is still installing.')
+      return this.action(task.provider, task.gameId, 'show-folder')
+    }
+    if (action === 'retry') {
+      if (task.state !== 'error')
+        throw new Error('This download cannot be retried.')
+      return this.action(task.provider, task.gameId, 'retry')
+    }
+    if (!['pause', 'resume', 'cancel', 'top'].includes(action))
+      throw new Error('Unknown download action.')
+    await controlTask(id, action === 'top' ? 'prioritize' : action)
+    this.notify()
+  }
+
+  async updateSettings(patch: Partial<Settings>) {
+    await this.settings.save(patch)
+    if (patch.steamApiKey && this.state.get('steam')?.account.connected) {
+      void this.sync(getProvider('steam'), true).catch(() => undefined)
+    }
+    setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)
+    this.notify()
+  }
+
+  async gameSettings(id: ProviderId, key: string) {
+    await this.started
+    return readLaunchSettings(this.game(id, key).entry)
+  }
+
+  async saveGameSettings(
+    id: ProviderId,
+    key: string,
+    patch: Partial<LaunchSettings>
+  ) {
+    await this.started
+    return writeLaunchSettings(this.window, this.game(id, key).entry, patch)
+  }
+
+  pickFolder() {
+    return this.settings.pickFolder()
+  }
+
+  info() {
+    return this.settings.info()
+  }
+
+  async scan(paths: string[]) {
+    await this.started
+    const result = await scanLibrary(
+      this.window,
+      paths,
+      this.settings.folders,
+      this.view().entries
+    )
+    await Promise.all(
+      ['local', 'steam'].map((id) =>
+        this.readLibrary(getProvider(id as ProviderId))
+      )
+    )
+    this.notify()
+    return result
+  }
+
+  async native(action: NativeAction) {
+    const message = await this.settings.run(action)
+    if (action === 'add-local') await this.readLibrary(getProvider('local'))
+    if (action === 'import')
+      setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)
+    this.notify()
+    return message
+  }
+}

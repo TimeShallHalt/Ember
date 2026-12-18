@@ -1,6 +1,6 @@
 import { genericSpawnWrapper } from '../os/processes'
 import { access } from 'fs/promises'
-import { join } from 'path'
+import { join } from 'path/posix'
 
 import type { Path } from 'backend/schemas'
 import type { DiskInfo } from './index'

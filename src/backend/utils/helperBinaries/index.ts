@@ -2,6 +2,11 @@ import { libraryManagerMap } from '../../storeManagers'
 import { spawnSync } from 'node:child_process'
 import { getCometBin } from 'backend/utils'
 import { join } from 'path'
+import { appFolder } from 'backend/constants/paths'
+
+// These helpers unpack native modules even for a version query. Scope the
+// cache to this profile without changing the environment inherited by games.
+const helperCache = join(appFolder, 'helper-cache')
 
 async function getLegendaryVersion(): Promise<string> {
   const { stdout, error, abort } = await libraryManagerMap[
@@ -12,7 +17,8 @@ async function getLegendaryVersion(): Promise<string> {
       '--version': true
     },
     {
-      abortId: 'legendary-version'
+      abortId: 'legendary-version',
+      env: { XDG_CACHE_HOME: helperCache }
     }
   )
 
@@ -32,7 +38,8 @@ async function getGogdlVersion(): Promise<string> {
   const { stdout, error } = await libraryManagerMap['gog'].runRunnerCommand(
     ['--version'],
     {
-      abortId: 'gogdl-version'
+      abortId: 'gogdl-version',
+      env: { XDG_CACHE_HOME: helperCache }
     }
   )
 

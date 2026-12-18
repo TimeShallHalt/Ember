@@ -3,12 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="script-src 'self';" />
-    <title>Heroic Games Launcher</title>
-    <script type="module" src="/src/frontend/index.tsx"></script>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' https:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; base-uri 'none'; object-src 'none'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="./ember.svg" />
+    <title>Ember</title>
+    <script type="module" src="/src/frontend/shell/main.tsx"></script>
   </head>
-  <body>
+  <body style="margin: 0">
     <div id="root"></div>
-    <style id="customCSS"></style>
   </body>
 </html>

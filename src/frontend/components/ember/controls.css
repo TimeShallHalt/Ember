@@ -1,0 +1,200 @@
+.e-button,
+.e-chip,
+.e-tabs button,
+.e-segments button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  font: 600 14px/1 var(--font-body);
+  font-feature-settings: 'tnum';
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: nowrap;
+  transition:
+    color var(--dur-micro) var(--ease),
+    background-color var(--dur-micro) var(--ease),
+    border-color var(--dur-micro) var(--ease);
+}
+
+.e-button {
+  --control-size: 40px;
+  min-width: var(--control-size);
+  height: var(--control-size);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+}
+
+.e-button--sm {
+  --control-size: 32px;
+  font-size: 13px;
+  padding-inline: var(--space-3);
+}
+
+.e-button--lg {
+  --control-size: 48px;
+  font-size: 15px;
+  padding-inline: var(--space-5);
+}
+
+.e-button > svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.e-button--sm > svg {
+  width: 16px;
+  height: 16px;
+}
+.e-button--lg > svg {
+  width: 20px;
+  height: 20px;
+}
+.e-button--icon:has(> svg:only-child) {
+  width: var(--control-size);
+  padding: 0;
+}
+
+.e-button--primary {
+  color: var(--on-accent);
+  background-color: var(--accent);
+}
+.e-button--primary:enabled:hover {
+  background-color: var(--accent-hover);
+}
+.e-button--primary:enabled:active {
+  background-color: var(--accent-press);
+}
+
+.e-button--secondary {
+  background-color: var(--bg-overlay);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.e-button--secondary:enabled:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--bg-overlay),
+    var(--text-primary) 8%
+  );
+  border-color: var(--text-tertiary);
+}
+.e-button--secondary:enabled:active {
+  background-color: var(--bg-raised);
+}
+
+.e-button--ghost {
+  color: var(--text-primary);
+}
+.e-button--ghost:enabled:hover {
+  background-color: var(--bg-overlay);
+}
+.e-button--ghost:enabled:active {
+  background-color: var(--bg-inset);
+}
+
+.e-button--danger {
+  color: var(--danger);
+  border-color: var(--danger);
+  background-color: var(--bg-raised);
+}
+.e-button--danger:enabled:hover {
+  color: var(--on-accent);
+  background-color: var(--danger);
+}
+
+.e-button:disabled,
+.e-chip:disabled {
+  background-color: var(--bg-raised);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.e-chip {
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-raised);
+}
+.e-chip:enabled:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.e-chip[aria-pressed='true']:enabled {
+  color: var(--accent);
+  border-color: currentColor;
+  background-color: var(--accent-dim);
+}
+.e-chip__count {
+  padding: 3px 5px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  background-color: var(--bg-inset);
+}
+
+.e-tabs,
+.e-segments {
+  display: flex;
+  align-items: stretch;
+  min-height: 40px;
+}
+.e-tabs {
+  position: relative;
+  gap: var(--space-5);
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  scroll-padding-inline: var(--space-1);
+}
+.e-tabs::before {
+  content: '';
+  position: absolute;
+  inset: auto var(--space-1) var(--space-1);
+  height: 1px;
+  background-color: var(--border-subtle);
+}
+.e-tabs button,
+.e-segments button {
+  color: var(--text-secondary);
+}
+.e-tabs button:enabled:hover,
+.e-segments button:enabled:hover {
+  color: var(--text-primary);
+}
+.e-tabs button:disabled,
+.e-segments button:disabled {
+  color: var(--text-disabled);
+}
+.e-tabs button {
+  position: relative;
+  min-height: 40px;
+  padding-inline: var(--space-1);
+}
+.e-tabs button[aria-selected='true'] {
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.e-segments {
+  width: fit-content;
+  gap: var(--space-1);
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+}
+.e-segments button {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+.e-segments button[aria-checked='true'] {
+  color: var(--text-primary);
+  background-color: var(--bg-overlay);
+  box-shadow: var(--elev-1);
+}

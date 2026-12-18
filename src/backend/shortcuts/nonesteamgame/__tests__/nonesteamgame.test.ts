@@ -1,7 +1,7 @@
 import { readFileSync, copyFileSync, mkdirSync } from 'graceful-fs'
 import { join } from 'path'
 import { DirResult, dirSync } from 'tmp'
-import { addNonSteamGame, removeNonSteamGame } from '../nonesteamgame'
+import { addNonSteamGame, removeNonSteamGame } from '../legacy-shortcuts'
 import { showDialogBoxModalAuto } from 'backend/dialog/dialog'
 import { GlobalConfig } from 'backend/config'
 import { logInfo, logError, logWarning } from 'backend/logger'
@@ -15,6 +15,16 @@ jest.mock('backend/dialog/dialog')
 jest.mock('backend/utils')
 jest.mock('backend/config')
 jest.mock('backend/wiki_game_info/wiki_game_info')
+// Exercise the historical Linux shortcut fixtures without accessing a real
+// Steam process, debug interface or profile on the test host.
+jest.mock('../steamProcess', () => ({ isSteamRunning: () => false }))
+jest.mock('backend/constants/environment', () => ({
+  ...jest.requireActual('backend/constants/environment'),
+  isLinux: true,
+  isWindows: false,
+  isFlatpak: false,
+  isAppImage: false
+}))
 
 let tmpDir = {} as DirResult
 let tmpSteamUserConfigDir = ''

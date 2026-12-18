@@ -22,3 +22,5 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - '@xhayper/discord-rpc@1.5.1'
+
+verifyDepsBeforeRun: false

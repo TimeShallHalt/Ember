@@ -22,7 +22,7 @@ async function sendRequestToApi(
     body: formData,
     method: 'post',
     headers: {
-      'User-Agent': `HeroicGamesLauncher/${app.getVersion()}`,
+      'User-Agent': `Ember/${app.getVersion()}`,
       'Content-Type': 'application/x-www-form-urlencoded'
     }
   }).catch((err) => {

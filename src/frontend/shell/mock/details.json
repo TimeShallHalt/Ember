@@ -1,0 +1,572 @@
+{
+  "22380": {
+    "releaseDate": "2010-10-19",
+    "developers": ["Obsidian Entertainment"],
+    "publishers": ["Bethesda Softworks"],
+    "languages": ["English", "French", "German", "Italian", "Spanish - Spain"],
+    "awardTotal": 75,
+    "awards": [
+      "New Kid",
+      "Up and Comer",
+      "The Boss",
+      "Ol' Buddy Ol' Pal",
+      "The Whole Gang's Here",
+      "Crafty"
+    ],
+    "shots": 3
+  },
+  "203160": {
+    "releaseDate": "2013-03-04",
+    "developers": [
+      "Crystal Dynamics",
+      "Eidos-Montréal",
+      "Feral Interactive (Mac)",
+      "Nixxes"
+    ],
+    "publishers": ["Crystal Dynamics", "Feral Interactive (Mac)"],
+    "languages": ["English", "German", "French", "Italian", "Korean"],
+    "awardTotal": 50,
+    "awards": [
+      "Bookworm ",
+      "Historian ",
+      "Relic Hunter ",
+      "Archaeologist ",
+      "Looking for Trouble ",
+      "Bag Full O' Cache "
+    ],
+    "shots": 3
+  },
+  "268910": {
+    "releaseDate": "2017-09-29",
+    "developers": ["Studio MDHR Entertainment Inc."],
+    "publishers": ["Studio MDHR Entertainment Inc."],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 42,
+    "awards": [
+      "Taking Names",
+      "A Walk in the Park",
+      "A Day at the Fair",
+      "A Trip Downtown",
+      "Casino Night",
+      "Swing You Sinner"
+    ],
+    "shots": 3
+  },
+  "275850": {
+    "releaseDate": "2016-08-12",
+    "developers": ["Hello Games"],
+    "publishers": ["Hello Games"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 27,
+    "awards": [
+      "A Scanner Darkly",
+      "The Stars, Like Dust",
+      "Foundation",
+      "Babel-17",
+      "Contact",
+      "Use of Weapons"
+    ],
+    "shots": 3
+  },
+  "292030": {
+    "releaseDate": "2015-05-18",
+    "developers": ["CD PROJEKT RED"],
+    "publishers": ["CD PROJEKT RED"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 78,
+    "awards": [
+      "Lilac and Gooseberries",
+      "A Friend in Need",
+      "Necromancer",
+      "Family Counselor",
+      "Something More",
+      "Xenonaut"
+    ],
+    "shots": 3
+  },
+  "367520": {
+    "releaseDate": "2017-02-24",
+    "developers": ["Team Cherry"],
+    "publishers": ["Team Cherry"],
+    "languages": ["English", "French", "German", "Spanish - Spain", "Korean"],
+    "awardTotal": 63,
+    "awards": [
+      "Charmed",
+      "Enchanted",
+      "Blessed",
+      "Protected",
+      "Masked",
+      "Soulful"
+    ],
+    "shots": 3
+  },
+  "413150": {
+    "releaseDate": "2016-02-26",
+    "developers": ["ConcernedApe"],
+    "publishers": ["ConcernedApe"],
+    "languages": [
+      "English",
+      "German",
+      "Spanish - Spain",
+      "Japanese",
+      "Portuguese - Brazil"
+    ],
+    "awardTotal": 49,
+    "awards": [
+      "Greenhorn",
+      "Cowpoke",
+      "Homesteader",
+      "Millionaire",
+      "Legend",
+      "A Complete Collection"
+    ],
+    "shots": 3
+  },
+  "504230": {
+    "releaseDate": "2018-01-25",
+    "developers": ["Maddy Makes Games Inc.", "Extremely OK Games, Ltd."],
+    "publishers": ["Maddy Makes Games Inc."],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 32,
+    "awards": [
+      "Celeste",
+      "Forsaken",
+      "Archaeology",
+      "Checking Out",
+      "Breathe",
+      "In the Mirror"
+    ],
+    "shots": 3
+  },
+  "590380": {
+    "releaseDate": "2018-02-27",
+    "developers": ["Subset Games"],
+    "publishers": ["Subset Games"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 70,
+    "awards": [
+      "Victory",
+      "Hard Victory",
+      "Adaptable Victory",
+      "Squads Victory",
+      "Complete Victory",
+      "Emerging Technologies"
+    ],
+    "shots": 3
+  },
+  "632470": {
+    "releaseDate": "2019-10-15",
+    "developers": ["ZA/UM"],
+    "publishers": ["ZA/UM"],
+    "languages": [
+      "English",
+      "Simplified Chinese",
+      "Spanish - Spain",
+      "Korean",
+      "Portuguese - Brazil"
+    ],
+    "awardTotal": 45,
+    "awards": [
+      "Unbelievably Boring F**k",
+      "Hyperstellar Law Official",
+      "The Opener Of The Eighth Seal",
+      "Literally The Sorriest Cop On Earth",
+      "Biggest Communism Builder",
+      "Truly Rabid \"Traditionalist\""
+    ],
+    "shots": 3
+  },
+  "653530": {
+    "releaseDate": "2018-10-18",
+    "developers": ["Lucas Pope"],
+    "publishers": ["3909"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 16,
+    "awards": [
+      "Loose Cargo",
+      "A Bitter Cold",
+      "Murder",
+      "The Calling",
+      "Unholy Captives",
+      "Soldiers of the Sea"
+    ],
+    "shots": 3
+  },
+  "753640": {
+    "releaseDate": "2020-06-18",
+    "developers": ["Mobius Digital"],
+    "publishers": ["Annapurna Interactive"],
+    "languages": ["English", "French", "Italian", "German", "Japanese"],
+    "awardTotal": 31,
+    "awards": [
+      "You've met a terrible fate.",
+      "Hey, what's this button do?",
+      "Hotshot",
+      "It was worth a shot.",
+      "Beginner's Luck",
+      "Rigidbody"
+    ],
+    "shots": 3
+  },
+  "814380": {
+    "releaseDate": "2019-03-21",
+    "developers": ["FromSoftware, Inc."],
+    "publishers": [
+      "Activision (Excluding Japan and Asia)",
+      "FromSoftware, Inc. (Japan)",
+      "方块游戏 (Asia)"
+    ],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 34,
+    "awards": [
+      "Sekiro",
+      "Man Without Equal",
+      "Ashina Traveler",
+      "Master of the Prosthetic",
+      "Height of Technique",
+      "All Prosthetic Tools"
+    ],
+    "shots": 3
+  },
+  "870780": {
+    "releaseDate": "2020-08-27",
+    "developers": ["Remedy Entertainment"],
+    "publishers": ["Remedy Entertainment"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 67,
+    "awards": [
+      "Choose to be Chosen",
+      "Altered Manifestations May Occur",
+      "Aggressive Growth",
+      "Head of Communications",
+      "Living Archetypes",
+      "Astral Phenomena"
+    ],
+    "shots": 3
+  },
+  "1030300": {
+    "releaseDate": "2025-09-04",
+    "developers": ["Team Cherry"],
+    "publishers": ["Team Cherry"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 56,
+    "awards": ["Equipped", "Arsenal", "Bound", "Woven", "Claimed", "Consumed"],
+    "shots": 6
+  },
+  "1055540": {
+    "releaseDate": "2019-07-30",
+    "developers": ["adamgryu"],
+    "publishers": ["adamgryu"],
+    "languages": [
+      "English",
+      "French",
+      "Spanish - Latin America",
+      "Japanese",
+      "Portuguese - Brazil"
+    ],
+    "awardTotal": 12,
+    "awards": [
+      "Hawk Peak",
+      "The End",
+      "Feathers Forever",
+      "The Fish Are Biting Today",
+      "Parkour Master",
+      "Crispy"
+    ],
+    "shots": 3
+  },
+  "1086940": {
+    "releaseDate": "2023-08-03",
+    "developers": ["Larian Studios"],
+    "publishers": ["Larian Studios"],
+    "languages": ["English", "French", "German", "Spanish - Spain", "Polish"],
+    "awardTotal": 54,
+    "awards": [
+      "Descent From Avernus",
+      "The Plot Thickens",
+      "The City Awaits",
+      "All's Well That Ends Well",
+      "Absolute Power Corrupts",
+      "Hero of the Forgotten Realms"
+    ],
+    "shots": 3
+  },
+  "1091500": {
+    "releaseDate": "2020-12-09",
+    "developers": ["CD PROJEKT RED"],
+    "publishers": ["CD PROJEKT RED"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 57,
+    "awards": [
+      "The Fool",
+      "The Lovers",
+      "The Hermit",
+      "The Wheel of Fortune",
+      "The High Priestess",
+      "The World"
+    ],
+    "shots": 6
+  },
+  "1145350": {
+    "releaseDate": "2025-09-25",
+    "developers": ["Supergiant Games"],
+    "publishers": ["Supergiant Games"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 50,
+    "awards": [
+      "Witch of the Woods",
+      "Witch of the Depths",
+      "Witch of the Plains",
+      "Witch of the Abyss",
+      "Witch of the Outskirts",
+      "Witch of the Waters"
+    ],
+    "shots": 6
+  },
+  "1145360": {
+    "releaseDate": "2020-09-17",
+    "developers": ["Supergiant Games"],
+    "publishers": ["Supergiant Games"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 49,
+    "awards": [
+      "Escaped Tartarus",
+      "Escaped Asphodel",
+      "Escaped Elysium",
+      "Champion of Elysium",
+      "Hold the Onions",
+      "Is There No Escape?"
+    ],
+    "shots": 3
+  },
+  "1151640": {
+    "releaseDate": "2020-08-07",
+    "developers": ["Guerrilla"],
+    "publishers": ["PlayStation Publishing LLC"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 79,
+    "awards": [
+      "All achievements obtained",
+      "Stealth killed 10 machines",
+      "3 Strikes From Above",
+      "Tore off 10 components",
+      "10 Vulnerable machine kills",
+      "Tore off 5 heavy weapons"
+    ],
+    "shots": 5
+  },
+  "1174180": {
+    "releaseDate": "2019-12-05",
+    "developers": ["Rockstar Games"],
+    "publishers": ["Rockstar Games"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 51,
+    "awards": [
+      "Back in the Mud",
+      "Just a Scratch",
+      "To Greener Pastures",
+      "Settling Feuds",
+      "Washed Ashore",
+      "No Traitors"
+    ],
+    "shots": 3
+  },
+  "1245620": {
+    "releaseDate": "2022-02-24",
+    "developers": ["FromSoftware, Inc."],
+    "publishers": ["FromSoftware, Inc.", "Bandai Namco Entertainment"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 42,
+    "awards": [
+      "Elden Ring",
+      "Elden Lord",
+      "Age of the Stars",
+      "Lord of Frenzied Flame",
+      "Shardbearer Godrick",
+      "Shardbearer Radahn"
+    ],
+    "shots": 3
+  },
+  "1551360": {
+    "releaseDate": "2021-11-08",
+    "developers": ["Playground Games"],
+    "publishers": ["Xbox Game Studios"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 164,
+    "awards": [
+      "Welcome to México",
+      "Race into Action",
+      "Adaptable",
+      "Icebreaker",
+      "Mi Casa",
+      "First Love"
+    ],
+    "shots": 6
+  },
+  "1593500": {
+    "releaseDate": "2022-01-14",
+    "developers": ["Santa Monica Studio", "Jetpack Interactive"],
+    "publishers": ["PlayStation Publishing LLC"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 37,
+    "awards": [
+      "Father and Son",
+      "The Journey Begins",
+      "A New Friend",
+      "Feels Like Home",
+      "Dragon Slayer",
+      "Troubling Consequences"
+    ],
+    "shots": 3
+  },
+  "1817070": {
+    "releaseDate": "2022-08-12",
+    "developers": ["Insomniac Games", "Nixxes Software"],
+    "publishers": ["PlayStation Publishing LLC"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 78,
+    "awards": [
+      "Superior Spider-Man",
+      "I Heart Manhattan",
+      "Master of Masters",
+      "Backpacker",
+      "Cat Prints",
+      "Inner Sanctuary"
+    ],
+    "shots": 3
+  },
+  "1850570": {
+    "releaseDate": "2022-03-30",
+    "developers": ["KOJIMA PRODUCTIONS"],
+    "publishers": ["505 Games"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 63,
+    "awards": [
+      "Greatest of Great Deliverers",
+      "Delivering Is What I Do",
+      "Rebuilding America",
+      "We Need You",
+      "I Won't Break",
+      "BB..."
+    ],
+    "shots": 3
+  },
+  "1868140": {
+    "releaseDate": "2023-06-28",
+    "developers": ["MINTROCKET"],
+    "publishers": ["MINTROCKET"],
+    "languages": [
+      "English",
+      "Korean",
+      "Japanese",
+      "Simplified Chinese",
+      "German"
+    ],
+    "awardTotal": 56,
+    "awards": [
+      "Bancho Sushi is Back!",
+      "Undersea Gunslinger",
+      "New Undersea Friend",
+      "Better Equipment",
+      "Undersea Civilization!",
+      "Deep-sea Diver"
+    ],
+    "shots": 3
+  },
+  "1903340": {
+    "releaseDate": "2025-04-24",
+    "developers": ["Sandfall Interactive"],
+    "publishers": ["Kepler Interactive"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 55,
+    "awards": [
+      "Lumière",
+      "Spring Meadows",
+      "Flying Waters",
+      "Ancient Sanctuary",
+      "Gestral Village",
+      "Esquie's Nest"
+    ],
+    "shots": 3
+  },
+  "2050650": {
+    "releaseDate": "2023-03-23",
+    "developers": ["CAPCOM Co., Ltd."],
+    "publishers": ["CAPCOM Co., Ltd."],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 46,
+    "awards": [
+      "Knife Basics",
+      "My Preferred Piece",
+      "A Masterpiece",
+      "Nice One, Stranger!",
+      "Talk About Near-Death Experience!",
+      "Revolt Against the Revolting"
+    ],
+    "shots": 3
+  },
+  "2138710": {
+    "releaseDate": "2023-03-28",
+    "developers": ["Sloclap"],
+    "publishers": ["Sloclap", "Kepler Interactive"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 61,
+    "awards": [
+      "Fist of the Immortal",
+      "The Old Grandmaster",
+      "The Assault",
+      "The Hateful Pole Fighter",
+      "A Lady's Blood in the Snow",
+      "Lady Wing Chun"
+    ],
+    "shots": 3
+  },
+  "2215430": {
+    "releaseDate": "2024-05-16",
+    "developers": ["Sucker Punch Productions", "Nixxes Software"],
+    "publishers": ["PlayStation Publishing LLC"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 77,
+    "awards": [
+      "Living Legend",
+      "Gathering Storm",
+      "Point of No Return",
+      "Company of Wolves",
+      "Stoking the Flame",
+      "Family Reunion"
+    ],
+    "shots": 3
+  },
+  "2358720": {
+    "releaseDate": "2024-08-19",
+    "developers": ["Game Science"],
+    "publishers": ["Game Science"],
+    "languages": ["English", "French", "German", "Spanish - Spain", "Japanese"],
+    "awardTotal": 81,
+    "awards": [
+      "Home is Behind",
+      "Hammer and Hew",
+      "Warring with Wolves",
+      "Absorb and Cultivate",
+      "Brew of Bravery",
+      "Slithering Snake"
+    ],
+    "shots": 3
+  },
+  "2420110": {
+    "releaseDate": "2024-03-21",
+    "developers": ["Guerrilla", "Nixxes Software"],
+    "publishers": ["PlayStation Publishing LLC"],
+    "languages": ["English", "French", "Italian", "German", "Spanish - Spain"],
+    "awardTotal": 80,
+    "awards": [
+      "All Achievements Obtained",
+      "Reached Level 20",
+      "Reached Level 30",
+      "Reached Level 50",
+      "Reached the Daunt",
+      "Secured Passage to the Embassy"
+    ],
+    "shots": 3
+  }
+}

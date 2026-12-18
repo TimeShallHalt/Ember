@@ -1,0 +1,27 @@
+.dev-preview {
+  position: fixed;
+  z-index: 1000;
+  inset: auto 24px 24px auto;
+  display: grid;
+  gap: 14px;
+  width: 320px;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-overlay);
+  box-shadow: var(--elev-4);
+}
+.dev-preview label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dev-preview select,
+.dev-preview button {
+  background: var(--bg-inset);
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.dev-preview button:hover {
+  color: var(--accent);
+}

@@ -5,36 +5,35 @@ import { join, resolve } from 'path'
 import { env } from 'process'
 import { dirSync } from 'tmp'
 
-let configFolder = app.getPath('appData')
 // If we're running tests, we want a config folder independent of the normal
 // user configuration
 if (process.env.CI === 'e2e') {
   const temp_dir = dirSync({ unsafeCleanup: true })
   console.log(
-    `CI is set to "e2e", storing Heroic config files in ${temp_dir.name}`
+    `CI is set to "e2e", storing Ember config files in ${temp_dir.name}`
   )
-  configFolder = temp_dir.name
-  mkdirSync(join(configFolder, 'heroic'))
+  const isolated = join(temp_dir.name, 'Ember')
+  mkdirSync(isolated)
+  app.setPath('appData', temp_dir.name)
+  app.setPath('userData', isolated)
+  app.setPath('sessionData', isolated)
 }
 
 export const flatpakHome = env.XDG_DATA_HOME?.replace('/data', '') || homedir()
 export const userHome = homedir()
 
-export const appFolder = join(configFolder, 'heroic')
 export const userDataPath = app.getPath('userData')
+// Keep CLI profiles, launcher settings and Electron storage under the same
+// product-specific root, including when --user-data-dir is supplied.
+export const appFolder = userDataPath
 export const toolsPath = join(appFolder, 'tools')
 export const runtimePath = join(toolsPath, 'runtimes')
 export const defaultUmuPath = join(runtimePath, 'umu', 'umu_run.py')
 export const configPath = join(appFolder, 'config.json')
 export const gamesConfigPath = join(appFolder, 'GamesConfig')
 export const heroicIconFolder = join(appFolder, 'icons')
-export const heroicInstallPath = join(userHome, 'Games', 'Heroic')
-export const defaultWinePrefixDir = join(
-  userHome,
-  'Games',
-  'Heroic',
-  'Prefixes'
-)
+export const heroicInstallPath = join(userHome, 'Games', 'Ember')
+export const defaultWinePrefixDir = join(userHome, 'Games', 'Ember', 'Prefixes')
 export const sharedWinePrefix = join(defaultWinePrefixDir, 'shared')
 export const defaultWinePrefix = join(defaultWinePrefixDir, 'default')
 

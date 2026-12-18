@@ -1,4 +1,12 @@
-import { initImagesCache } from './images_cache'
+// Establish the user-data root before any provider creates an Electron store.
+import {
+  configPath,
+  gamesConfigPath,
+  publicDir,
+  userHome,
+  webviewPreloadPath,
+  windowIcon
+} from './constants/paths'
 import { fetchLastestReleases } from './utils/releases'
 import { DiskSpaceData, StatusPromise, WineInstallation } from 'common/types'
 import * as path from 'path'
@@ -19,10 +27,8 @@ import {
   addOneTimeListener,
   sendFrontendMessage
 } from 'backend/ipc'
-import 'backend/updater'
-import 'backend/discounts'
-import { autoUpdater } from 'electron-updater'
 import { cpus } from 'os'
+import { mkdir } from 'node:fs/promises'
 import { existsSync, readdirSync, readFileSync } from 'graceful-fs'
 import 'source-map-support/register'
 
@@ -36,6 +42,7 @@ import { LegendaryUser } from 'backend/storeManagers/legendary/user'
 import { GOGUser } from './storeManagers/gog/user'
 import gogPresence from './storeManagers/gog/presence'
 import { NileUser } from './storeManagers/nile/user'
+import { nileConfigPath } from './storeManagers/nile/constants'
 import { ZoomUser } from './storeManagers/zoom/user'
 import {
   clearCache,
@@ -47,9 +54,7 @@ import {
   showItemInFolder,
   getFileSize,
   detectVCRedist,
-  getLatestReleases,
   getShellPath,
-  getCurrentChangelog,
   removeFolder,
   downloadDefaultWine,
   sendGameStatusUpdate,
@@ -59,7 +64,6 @@ import {
   clearAchievementCache,
   getGame
 } from './utils'
-import { startPlausible } from './utils/plausible'
 
 import {
   getDiskInfo,
@@ -94,11 +98,7 @@ import { initTrayIcon } from './tray_icon/tray_icon'
 import { createMainWindow, getMainWindow, isFrameless } from './main_window'
 
 import { playtimeSyncQueue } from './storeManagers/gog/electronStores'
-import {
-  autoUpdate,
-  initStoreManagers,
-  libraryManagerMap
-} from './storeManagers'
+import { autoUpdate, libraryManagerMap } from './storeManagers'
 import {
   setGameOverrides,
   getGameOverrides,
@@ -107,55 +107,46 @@ import {
 } from './game_overrides'
 import { backendEvents } from './backend_events'
 import { configStore } from './constants/key_value_stores'
-import {
-  customThemesWikiLink,
-  discordLink,
-  epicLoginUrl,
-  githubSponsorsPage,
-  heroicGithubURL,
-  kofiPage,
-  patreonPage,
-  sidInfoUrl,
-  supportURL,
-  weblateUrl,
-  wikiLink,
-  wineprefixFAQ
-} from './constants/urls'
+import { epicLoginUrl, sidInfoUrl, wineprefixFAQ } from './constants/urls'
 import {
   isCLIConsoleMode,
   isCLIFullscreen,
   isCLINoGui,
-  isFlatpak,
   isIntelMac,
   isLinux,
   isMac,
   isSteamDeckGameMode,
   isWindows
 } from './constants/environment'
-import {
-  configPath,
-  gamesConfigPath,
-  publicDir,
-  userHome,
-  webviewPreloadPath,
-  windowIcon
-} from './constants/paths'
 import { supportedLanguages } from 'common/languages'
 import MigrationSystem from './migration'
+// Register the provider bridge after the legacy managers. The queue subscribes
+// to connectivity while loading, so its monitor must initialize first.
+import { initEmberBridge } from './providers/ipc'
 
 if (isLinux) app.commandLine?.appendSwitch('--gtk-version', '3')
+const setupCompatibility =
+  process.env.CI !== 'e2e' && process.argv.includes('--setup-compatibility')
+// Use Chromium's size-bounded HTTP cache for cover art and gallery images.
+app.commandLine.appendSwitch('disk-cache-size', String(500 * 1024 * 1024))
 
-async function initializeWindow(): Promise<BrowserWindow> {
-  createNecessaryFolders()
+function initializeWindow(managersReady: Promise<unknown>): BrowserWindow {
   configStore.set('userHome', userHome)
   const mainWindow = createMainWindow()
+  initEmberBridge(mainWindow, managersReady)
+
+  // Changelog links workaround
+  // Keep the privileged preload on the local shell. Store pages run in
+  // separate, sandboxed windows without a preload.
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault())
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
   if ((isSteamDeckGameMode || isCLIFullscreen) && !isCLINoGui) {
     logInfo(
       [
         isSteamDeckGameMode
-          ? 'Heroic started via Steam-Deck gamemode.'
-          : 'Heroic started with --fullscreen',
+          ? 'Ember started via Steam-Deck gamemode.'
+          : 'Ember started with --fullscreen',
         'Switching to fullscreen'
       ],
       LogPrefix.Backend
@@ -164,6 +155,7 @@ async function initializeWindow(): Promise<BrowserWindow> {
   }
 
   setTimeout(async () => {
+    if (!setupCompatibility || isWindows) return
     // Will download Wine/GPTK if none was found
     const availableWine = await GlobalConfig.get().getAlternativeWine()
     let shouldDownloadWine = !availableWine.length
@@ -180,13 +172,13 @@ async function initializeWindow(): Promise<BrowserWindow> {
 
     void DXVK.getLatest()
 
-    Winetricks.download()
+    void Winetricks.download()
     if (shouldDownloadWine) {
-      downloadDefaultWine()
+      void downloadDefaultWine()
     }
 
     if (isMac) {
-      checkRosettaInstall()
+      void checkRosettaInstall()
     }
   }, 2500)
 
@@ -224,47 +216,26 @@ async function initializeWindow(): Promise<BrowserWindow> {
     handleExit()
   })
 
-  detectVCRedist(mainWindow)
+  if (setupCompatibility && isWindows) detectVCRedist(mainWindow)
 
   const startHash =
     isCLIConsoleMode || globalConf.startInConsoleMode ? '/console' : undefined
 
-  if (process.env.ELECTRON_RENDERER_URL) {
-    await import('electron-devtools-installer').then(
-      ({ installExtension, REACT_DEVELOPER_TOOLS }) =>
-        installExtension(REACT_DEVELOPER_TOOLS)
-    )
-
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     const devUrl = startHash
       ? `${process.env.ELECTRON_RENDERER_URL}#${startHash}`
       : process.env.ELECTRON_RENDERER_URL
-    mainWindow.loadURL(devUrl)
+    void mainWindow.loadURL(devUrl)
     // Open the DevTools.
-    mainWindow.webContents.openDevTools()
+    if (process.argv.includes('--devtools'))
+      mainWindow.webContents.openDevTools()
   } else {
     Menu.setApplicationMenu(null)
-    mainWindow.loadFile(
+    void mainWindow.loadFile(
       join(publicDir, 'index.html'),
       startHash ? { hash: startHash } : undefined
     )
-    if (globalConf.checkForUpdatesOnStartup) {
-      autoUpdater.checkForUpdates()
-    }
   }
-
-  // Changelog links workaround
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const pattern = app.isPackaged ? publicDir : 'localhost:5173'
-    if (!url.match(pattern)) {
-      event.preventDefault()
-      openUrlOrFile(url)
-    }
-  })
-
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    const pattern = app.isPackaged ? publicDir : 'localhost:5173'
-    return { action: !details.url.match(pattern) ? 'allow' : 'deny' }
-  })
 
   addListener('setZoomFactor', async (event, zoomFactor) => {
     const factor = processZoomForScreen(parseFloat(zoomFactor))
@@ -307,7 +278,7 @@ const processZoomForScreen = (zoomFactor: number) => {
 }
 
 if (!gotTheLock) {
-  console.log('Heroic is already running, quitting this instance')
+  console.log('Ember is already running, quitting this instance')
   app.quit()
 } else {
   app.on('second-instance', (event, argv) => {
@@ -322,11 +293,28 @@ if (!gotTheLock) {
   app.whenReady().then(async () => {
     initLogger()
 
+    createNecessaryFolders()
+    // The manager imports a system-wide profile when its own directory is
+    // missing. Start with an empty directory and require an explicit login.
+    await mkdir(nileConfigPath, { recursive: true })
     await MigrationSystem.get().applyMigrations()
 
     initOnlineMonitor()
-    initStoreManagers()
-    initImagesCache()
+    // Initializing GOG asks its helper for credentials. On a fresh profile
+    // defer this work until the adapter has finished interactive sign-in.
+    const managersReady = Promise.all(
+      Object.entries(libraryManagerMap)
+        .filter(
+          ([id]) => id !== 'zoom' && (id !== 'gog' || GOGUser.isLoggedIn())
+        )
+        .map(([, manager]) =>
+          manager
+            .init()
+            .catch((error: unknown) =>
+              logError(String(error), LogPrefix.Backend)
+            )
+        )
+    )
 
     // Add User-Agent Client hints to behave like Windows
     if (process.argv.includes('--spoof-windows')) {
@@ -340,7 +328,7 @@ if (!gotTheLock) {
 
     // try to fix notification app name on windows
     if (isWindows) {
-      app.setAppUserModelId('Heroic Games Launcher')
+      app.setAppUserModelId('games.ember.launcher')
     }
 
     runOnceWhenOnline(async () => {
@@ -362,24 +350,20 @@ if (!gotTheLock) {
 
     const settings = GlobalConfig.get().getSettings()
 
-    if (settings && settings.analyticsOptIn === true) {
-      startPlausible()
-    }
-
     if (settings?.disableSmoothScrolling) {
       app.commandLine.appendSwitch('disable-smooth-scrolling')
     }
 
     // Make sure lock is not present when starting up
     playtimeSyncQueue.delete('lock')
-    if (!settings.disablePlaytimeSync) {
+    if (GOGUser.isLoggedIn() && !settings.disablePlaytimeSync) {
       runOnceWhenOnline(() => libraryManagerMap['gog'].syncQueuedPlaytime())
     } else {
-      logDebug('Skipping playtime sync queue upload - playtime sync disabled', {
+      logDebug('Skipping GOG playtime sync while signed out or disabled', {
         prefix: LogPrefix.Backend
       })
     }
-    runOnceWhenOnline(gogPresence.setPresence)
+    if (GOGUser.isLoggedIn()) runOnceWhenOnline(gogPresence.setPresence)
     await i18next.use(Backend).init({
       backend: {
         addPath: path.join(publicDir, 'locales', '{{lng}}', '{{ns}}'),
@@ -394,20 +378,22 @@ if (!gotTheLock) {
       supportedLngs: supportedLanguages
     })
 
-    const mainWindow = await initializeWindow()
+    const mainWindow = initializeWindow(managersReady)
 
-    protocol.handle('heroic', (request) => {
+    protocol.handle('ember', (request) => {
       handleProtocol([request.url])
       return new Response('Operation initiated.', { status: 201 })
     })
-    if (process.env.CI !== 'e2e' && !app.isDefaultProtocolClient('heroic')) {
-      if (app.setAsDefaultProtocolClient('heroic')) {
+    if (
+      app.isPackaged &&
+      process.env.CI !== 'e2e' &&
+      !app.isDefaultProtocolClient('ember')
+    ) {
+      if (app.setAsDefaultProtocolClient('ember')) {
         logInfo('Registered protocol with OS.', LogPrefix.Backend)
       } else {
         logWarning('Failed to register protocol with OS.', LogPrefix.Backend)
       }
-    } else {
-      logWarning('Protocol already registered.', LogPrefix.Backend)
     }
 
     const hideForProtocol = shouldHideWindowForProtocolArgs([
@@ -454,7 +440,7 @@ if (!gotTheLock) {
       backendEvents.emit('languageChanged')
     })
 
-    fetchLastestReleases()
+    if (setupCompatibility && !isWindows) fetchLastestReleases()
 
     initTrayIcon(mainWindow)
 
@@ -586,24 +572,11 @@ app.on('open-url', (event, url) => {
 
 addListener('openExternalUrl', async (event, url) => openUrlOrFile(url))
 addListener('openFolder', async (event, folder) => openUrlOrFile(folder))
-addListener('openSupportPage', async () => openUrlOrFile(supportURL))
-addListener('openReleases', async () => openUrlOrFile(heroicGithubURL))
-addListener('openWeblate', async () => openUrlOrFile(weblateUrl))
 addListener('showAboutWindow', () => showAboutWindow())
 addListener('openLoginPage', async () => openUrlOrFile(epicLoginUrl))
-addListener('openDiscordLink', async () => openUrlOrFile(discordLink))
-addListener('openPatreonPage', async () => openUrlOrFile(patreonPage))
-addListener('openKofiPage', async () => openUrlOrFile(kofiPage))
-addListener('openGithubSponsorsPage', async () =>
-  openUrlOrFile(githubSponsorsPage)
-)
 addListener('openWinePrefixFAQ', async () => openUrlOrFile(wineprefixFAQ))
 addListener('openWebviewPage', async (event, url) => openUrlOrFile(url))
-addListener('openWikiLink', async () => openUrlOrFile(wikiLink))
 addListener('openSidInfoPage', async () => openUrlOrFile(sidInfoUrl))
-addListener('openCustomThemesWiki', async () =>
-  openUrlOrFile(customThemesWikiLink)
-)
 addListener('showConfigFileInFolder', async (event, appName) => {
   if (appName === 'default') {
     return openUrlOrFile(configPath)
@@ -652,20 +625,11 @@ addHandler('getGameSdl', async (event, appName) =>
   libraryManagerMap['legendary'].getGameSdl(appName)
 )
 
-addHandler('showUpdateSetting', () => !isFlatpak)
-
-addHandler('getLatestReleases', async () => {
-  const { checkForUpdatesOnStartup } = GlobalConfig.get().getSettings()
-  if (checkForUpdatesOnStartup) {
-    return getLatestReleases()
-  } else {
-    return []
-  }
-})
-
-addHandler('getCurrentChangelog', async () => {
-  return getCurrentChangelog()
-})
+// The fork has no application release feed. Never offer another launcher's
+// installer or changelog through the legacy IPC surface.
+addHandler('showUpdateSetting', () => false)
+addHandler('getLatestReleases', () => Promise.resolve([]))
+addHandler('getCurrentChangelog', () => Promise.resolve(null))
 
 addListener('clearCache', (event, showDialog, fromVersionChange = false) => {
   clearCache(undefined, fromVersionChange)
@@ -675,10 +639,7 @@ addListener('clearCache', (event, showDialog, fromVersionChange = false) => {
     showDialogBoxModalAuto({
       event,
       title: i18next.t('box.cache-cleared.title', 'Cache Cleared'),
-      message: i18next.t(
-        'box.cache-cleared.message',
-        'Heroic Cache Was Cleared!'
-      ),
+      message: i18next.t('box.cache-cleared.message', 'Ember cache cleared.'),
       type: 'MESSAGE',
       buttons: [{ text: i18next.t('box.ok', 'Ok') }]
     })

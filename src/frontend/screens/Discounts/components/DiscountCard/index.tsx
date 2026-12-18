@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { CachedImage } from 'frontend/components/UI'
-import fallBackImage from 'frontend/assets/heroic_card.jpg'
+import fallBackImage from 'frontend/assets/ember-card.svg'
 import GOGLogo from 'frontend/assets/gog-logo.svg?react'
 import GMGLogo from 'frontend/assets/gmg-logo.svg?react'
 import HumbleLogo from 'frontend/assets/humble-logo.svg?react'

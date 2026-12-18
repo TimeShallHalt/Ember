@@ -1,0 +1,52 @@
+[
+  {
+    "target": "linux/legendary",
+    "url": "https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_linux_x64",
+    "sha256": "dbed33bbe96031e65858233e4badf0a1d401bb6cb0cc995d1237cf3a0c826a45"
+  },
+  {
+    "target": "win32/legendary.exe",
+    "url": "https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_windows_x64.exe",
+    "sha256": "6be77857dc0a6dd33ea7442ce8b5291944ec6da53757f81ca95b57ce794baf5b"
+  },
+  {
+    "target": "linux/gogdl",
+    "url": "https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/download/v1.3.0/gogdl_linux_x86_64",
+    "sha256": "cba013d42767c808237c437335ab1d56f58405d07e8f37b3324d264ea5c49655"
+  },
+  {
+    "target": "win32/gogdl.exe",
+    "url": "https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/download/v1.3.0/gogdl_windows_x86_64.exe",
+    "sha256": "69ea54467371803f681d6c39805992e3a4b8ddccb44ac8a1de7b1e3c80deaeec"
+  },
+  {
+    "target": "linux/nile",
+    "url": "https://github.com/imLinguin/nile/releases/download/v1.2.0/nile_linux_x86_64",
+    "sha256": "d73519514df9d52c50c6feec629373cc3a0d9504e087b6c7372a8ca8a95e7bfe"
+  },
+  {
+    "target": "win32/nile.exe",
+    "url": "https://github.com/imLinguin/nile/releases/download/v1.2.0/nile_windows_x86_64.exe",
+    "sha256": "6531790c59f78cea4a8743bf0582d5afda7fb887f5c143391d7339ad0f42ab88"
+  },
+  {
+    "target": "linux/comet",
+    "url": "https://github.com/imLinguin/comet/releases/download/v0.2.0/comet-x86_64-unknown-linux-gnu",
+    "sha256": "cf9a0e44dbedd0fea283ac6398e1277df7516711b486c21629103c873b0a6a7d"
+  },
+  {
+    "target": "win32/comet.exe",
+    "url": "https://github.com/imLinguin/comet/releases/download/v0.2.0/comet-x86_64-pc-windows-msvc.exe",
+    "sha256": "590a89a83877d0b58ef515ad03865114fbcb3f71fad71d606d72a3eb20a334e9"
+  },
+  {
+    "target": "win32/GalaxyCommunication.exe",
+    "url": "https://github.com/imLinguin/comet/releases/download/v0.2.0/GalaxyCommunication-dummy.exe",
+    "sha256": "abc208076a778ee738cae8451c9be7ab33c9787b0b69b2e7e4ffc70becc39e1e"
+  },
+  {
+    "target": "win32/EpicGamesLauncher.exe",
+    "url": "https://github.com/BananaWorks07/heroic-epic-integration/releases/download/v0.4/EpicGamesLauncher.exe",
+    "sha256": "1feb21e21e19cbb34e881791c8f2557769f59231e46850915d49a6d0c1ce4583"
+  }
+]

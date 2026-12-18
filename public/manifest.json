@@ -1,6 +1,6 @@
 {
-  "short_name": "Heroic",
-  "name": "Heroic Games Launcher",
+  "short_name": "Ember",
+  "name": "Ember",
   "icons": [
     {
       "src": "icon.png",
@@ -10,6 +10,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "theme_color": "#FF6B2C",
+  "background_color": "#0A0B0E"
 }

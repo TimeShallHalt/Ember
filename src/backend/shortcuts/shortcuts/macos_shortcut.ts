@@ -3,7 +3,7 @@ function buildMacOsShortcutLaunchCommand(
   appName: string,
   runner: string
 ) {
-  const launchUrl = `heroic://launch?appName=${appName}&runner=${runner}`
+  const launchUrl = `ember://launch?appName=${encodeURIComponent(appName)}&runner=${runner}`
   return `${executable} --no-gui "${launchUrl}"`
 }
 

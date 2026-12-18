@@ -55,15 +55,17 @@ export const createMainWindow = () => {
   // Create the browser window.
   mainWindow = new BrowserWindow({
     ...windowProps,
+    title: 'Ember',
+    backgroundColor: '#0A0B0E',
     minHeight: 345,
     minWidth: 600,
     show: false,
 
     webPreferences: {
-      webviewTag: true,
+      webviewTag: false,
       contextIsolation: true,
-      nodeIntegration: true,
-      // sandbox: false,
+      nodeIntegration: false,
+      sandbox: true,
       preload: mainPreloadPath
     }
   })

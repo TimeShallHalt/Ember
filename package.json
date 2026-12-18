@@ -1,25 +1,16 @@
 {
-  "name": "heroic",
+  "name": "ember",
   "version": "2.22.4",
-  "versionNames": {
-    "stable": "Hajrudin",
-    "beta": "Caesar Clown"
-  },
-  "private": false,
+  "private": true,
   "main": "build/main/main.js",
   "homepage": "./",
   "license": "GPL-3.0-only",
-  "description": "An Open Source Launcher for GOG, Epic Games and Amazon Games",
-  "repository": {
-    "type": "Github",
-    "url": "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher"
-  },
+  "description": "A desktop launcher, storefront and game library for PC games",
   "author": {
-    "name": "Heroic Games Launcher",
-    "email": "heroicgameslauncher@protonmail.com"
+    "name": "Ember contributors"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "packageManager": "pnpm@12.5.1",
   "scripts": {
@@ -30,28 +21,28 @@
     "test:flatpak": "node --test flatpak/prepareFlatpak.test.js",
     "test-watch": "jest --watch --maxWorkers=25%",
     "test:ci": "jest --runInBand --silent",
-    "prebuild": "rm -rf build",
-    "build": "electron-vite build",
-    "test:e2e": "pnpm run build && cross-env CI=e2e xvfb-maybe -- playwright test",
-    "release:linux": "pnpm run build && electron-builder -p always --linux deb AppImage rpm pacman tar.xz",
-    "release:mac": "pnpm run build && electron-builder -p always --mac --x64 --arm64",
-    "release:win": "pnpm run build && electron-builder -p always --win portable --x64",
-    "release:updateFlathub:ci": "tsc flathub/update-flathub.ts --skipLibCheck --target es2015 --moduleResolution node --module commonjs && node flathub/update-flathub.js",
-    "dist:linux": "pnpm run build && electron-builder --linux",
-    "dist:mac": "export CSC_IDENTITY_AUTO_DISCOVERY=false && pnpm run build && electron-builder --mac",
-    "dist:win": "pnpm run build && electron-builder --win",
-    "dist:flatpak": "pnpm dist:linux appimage && pnpm flatpak:prepare && pnpm flatpak:build",
+    "prebuild": "node meta/ember-helpers.cjs --clean",
+    "build": "electron-vite build && node meta/ember-public.cjs",
+    "test:e2e": "pnpm run build && xvfb-maybe -- playwright test --config=playwright.ember.config.ts",
+    "dist:linux": "pnpm run build && electron-builder --linux dir --x64 --publish never && node meta/package-linux.cjs",
+    "dist:win": "pnpm run build && electron-builder --win --x64 --publish never",
     "lint": "eslint --cache .",
+    "lint:ember": "eslint --max-warnings=0 src/frontend/shell src/frontend/components/ember src/frontend/views/ember src/common/types/ember.ts src/backend/providers e2e/ember-ui e2e/ember-live.spec.ts meta/*.cjs .storybook vite.ember.config.ts playwright.ember.config.ts playwright.ui.config.ts",
     "lint-fix": "eslint --fix --ext .tsx,ts ./src",
-    "flatpak:build": "cd flatpak-build && flatpak-builder build com.heroicgameslauncher.hgl.yml --install --force-clean --user",
-    "flatpak:prepare": "node ./flatpak/prepareFlatpak.js",
-    "flatpak:prepare-release": "node ./flatpak/prepareFlatpak.js release",
     "i18n": "i18next --silent",
     "prepare": "husky install",
     "prettier": "prettier --check .",
     "prettier-fix": "prettier --write .",
-    "download-helper-binaries": "esbuild --bundle --platform=node --target=node21 meta/downloadHelperBinaries.ts | node",
-    "lint-translations": "esbuild --bundle --platform=node --target=node21 meta/lintTranslations.ts | node"
+    "download-helper-binaries": "node meta/ember-helpers.cjs",
+    "lint-translations": "esbuild --bundle --platform=node --target=node21 meta/lintTranslations.ts | node",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build --disable-telemetry",
+    "prestart": "node meta/ember-helpers.cjs",
+    "demo": "vite --config vite.ember.config.ts",
+    "demo:artwork": "node src/frontend/shell/mock/fetchArtwork.js",
+    "screenshots": "node meta/capture-ember.cjs",
+    "test:ui": "playwright test --config=playwright.ui.config.ts",
+    "test:stories": "node meta/check-stories.cjs"
   },
   "dependencies": {
     "easydl": "^1.2.0",
@@ -152,6 +143,16 @@
     "vite-plugin-svgr": "^4.3.0",
     "xvfb-maybe": "^0.2.1",
     "zod": "^3.24.3",
-    "zustand": "^4.5.6"
-  }
+    "zustand": "^4.5.6",
+    "lucide-react": "0.552.0",
+    "@fontsource-variable/archivo": "^5.2.0",
+    "@fontsource-variable/inter": "^5.2.0",
+    "@storybook/react-vite": "9.1.16",
+    "storybook": "9.1.16",
+    "vite": "^6.4.0",
+    "tar": "7.5.9",
+    "@storybook/addon-docs": "9.1.16",
+    "axe-core": "4.11.1"
+  },
+  "productName": "Ember"
 }

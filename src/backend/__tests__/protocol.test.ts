@@ -29,7 +29,7 @@ import { handleProtocol, shouldHideWindowForProtocolArgs } from '../protocol'
 import { app, dialog } from 'electron'
 import { libraryManagerMap } from '../storeManagers'
 import { getMainWindow } from '../main_window'
-import { sendFrontendMessage } from '../ipc'
+import { launchEventCallback } from '../launcher'
 
 // Mock electron modules
 jest.mock('electron', () => ({
@@ -102,6 +102,10 @@ describe('protocol.ts --no-gui behavior', () => {
   const mockMainWindow = {
     show: jest.fn(),
     hide: jest.fn(),
+    webContents: {
+      getURL: () => 'file:///launcher/index.html#/library',
+      loadURL: jest.fn()
+    },
     isVisible: jest.fn(() => true)
   }
 
@@ -157,21 +161,19 @@ describe('protocol.ts --no-gui behavior', () => {
       test('should exit app when user clicks No', async () => {
         ;(dialog.showMessageBox as jest.Mock).mockResolvedValue({ response: 1 })
 
-        await handleProtocol(['heroic://launch/test-game'])
+        await handleProtocol(['ember://launch/test-game'])
 
         expect(app.quit).toHaveBeenCalled()
       })
 
-      test('should show GUI and install when user clicks Yes', async () => {
+      test('should show GUI and open the install page when user clicks Yes', async () => {
         ;(dialog.showMessageBox as jest.Mock).mockResolvedValue({ response: 0 })
 
-        await handleProtocol(['heroic://launch/test-game'])
+        await handleProtocol(['ember://launch/test-game'])
 
         expect(mockMainWindow.show).toHaveBeenCalled()
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'installGame',
-          'test-game',
-          'legendary'
+        expect(mockMainWindow.webContents.loadURL).toHaveBeenCalledWith(
+          'file:///launcher/index.html#/store/epic/test-game'
         )
         expect(app.quit).not.toHaveBeenCalled()
       })
@@ -185,21 +187,19 @@ describe('protocol.ts --no-gui behavior', () => {
       test('should not exit app when user clicks No', async () => {
         ;(dialog.showMessageBox as jest.Mock).mockResolvedValue({ response: 1 })
 
-        await handleProtocol(['heroic://launch/test-game'])
+        await handleProtocol(['ember://launch/test-game'])
 
         expect(app.quit).not.toHaveBeenCalled()
         expect(mockMainWindow.show).not.toHaveBeenCalled()
       })
 
-      test('should install when user clicks Yes (normal behavior)', async () => {
+      test('should open the install page when user clicks Yes', async () => {
         ;(dialog.showMessageBox as jest.Mock).mockResolvedValue({ response: 0 })
 
-        await handleProtocol(['heroic://launch/test-game'])
+        await handleProtocol(['ember://launch/test-game'])
 
-        expect(sendFrontendMessage).toHaveBeenCalledWith(
-          'installGame',
-          'test-game',
-          'legendary'
+        expect(mockMainWindow.webContents.loadURL).toHaveBeenCalledWith(
+          'file:///launcher/index.html#/store/epic/test-game'
         )
         expect(app.quit).not.toHaveBeenCalled()
         expect(mockMainWindow.show).not.toHaveBeenCalled()
@@ -221,17 +221,37 @@ describe('protocol.ts --no-gui behavior', () => {
         launchEventCallback: mockLaunchEventCallback
       }))
 
-      await handleProtocol(['heroic://launch/test-game'])
+      await handleProtocol(['ember://launch/test-game'])
 
       // Should not show dialog for installed games
       expect(dialog.showMessageBox).not.toHaveBeenCalled()
+      expect(launchEventCallback).toHaveBeenCalledWith({
+        appName: 'test-game',
+        runner: 'legendary',
+        skipVersionCheck: false
+      })
       expect(app.quit).not.toHaveBeenCalled()
     })
   })
 
   describe('edge cases', () => {
+    test.each([
+      'heroic://launch/test-game',
+      'ember://launch?runner=legendary&appName=test-game&altExe=x',
+      'ember://launch?runner=legendary&appName=test-game&arg=hello',
+      'ember://launch?appName=test-game&appName=test-game',
+      'ember://launch?appName=..%2ftest-game',
+      'ember://launch?appName=test-game&runner=invalid',
+      'ember://user@launch/test-game'
+    ])('rejects untrusted or ambiguous links (%s)', async (link) => {
+      await handleProtocol([link])
+      expect(libraryManagerMap.legendary.getGame).not.toHaveBeenCalled()
+      expect(dialog.showMessageBox).not.toHaveBeenCalled()
+      expect(launchEventCallback).not.toHaveBeenCalled()
+    })
+
     test('should handle invalid URLs gracefully', async () => {
-      await handleProtocol(['not-a-heroic-url'])
+      await handleProtocol(['not-an-ember-url'])
 
       // Should not crash or call any dialog/app methods
       expect(dialog.showMessageBox).not.toHaveBeenCalled()
@@ -244,7 +264,7 @@ describe('protocol.ts --no-gui behavior', () => {
         emptyGameInfoMock
       )
 
-      await handleProtocol(['heroic://launch/nonexistent-game'])
+      await handleProtocol(['ember://launch/nonexistent-game'])
 
       // Should not show dialog if game info cannot be found
       expect(dialog.showMessageBox).not.toHaveBeenCalled()
@@ -255,7 +275,7 @@ describe('protocol.ts --no-gui behavior', () => {
       ;(getMainWindow as jest.Mock).mockReturnValue(null)
       mockIsCLINoGui.mockReturnValue(true)
 
-      await handleProtocol(['heroic://launch/test-game'])
+      await handleProtocol(['ember://launch/test-game'])
 
       // Should return early if no main window available
       expect(dialog.showMessageBox).not.toHaveBeenCalled()
@@ -271,7 +291,7 @@ describe('protocol.ts --no-gui behavior', () => {
 
     test('hides window when URL carries gui=false', async () => {
       await handleProtocol([
-        'heroic://launch?appName=test-game&runner=legendary&gui=false'
+        'ember://launch?appName=test-game&runner=legendary&gui=false'
       ])
 
       expect(mockMainWindow.hide).toHaveBeenCalled()
@@ -280,13 +300,13 @@ describe('protocol.ts --no-gui behavior', () => {
     test('hides window when hideWindowOnProtocolLaunch setting is enabled', async () => {
       mockHideWindowOnProtocolLaunch.mockReturnValue(true)
 
-      await handleProtocol(['heroic://launch/test-game'])
+      await handleProtocol(['ember://launch/test-game'])
 
       expect(mockMainWindow.hide).toHaveBeenCalled()
     })
 
     test('does not hide window when neither setting nor URL param is set', async () => {
-      await handleProtocol(['heroic://launch/test-game'])
+      await handleProtocol(['ember://launch/test-game'])
 
       expect(mockMainWindow.hide).not.toHaveBeenCalled()
     })
@@ -295,7 +315,7 @@ describe('protocol.ts --no-gui behavior', () => {
       mockMainWindow.isVisible.mockReturnValue(false)
       mockHideWindowOnProtocolLaunch.mockReturnValue(true)
 
-      await handleProtocol(['heroic://launch/test-game'])
+      await handleProtocol(['ember://launch/test-game'])
 
       expect(mockMainWindow.hide).not.toHaveBeenCalled()
     })
@@ -305,13 +325,11 @@ describe('protocol.ts --no-gui behavior', () => {
       mockHideWindowOnProtocolLaunch.mockReturnValue(true)
       ;(dialog.showMessageBox as jest.Mock).mockResolvedValue({ response: 0 })
 
-      await handleProtocol(['heroic://launch/test-game'])
+      await handleProtocol(['ember://launch/test-game'])
 
       expect(mockMainWindow.show).toHaveBeenCalled()
-      expect(sendFrontendMessage).toHaveBeenCalledWith(
-        'installGame',
-        'test-game',
-        'legendary'
+      expect(mockMainWindow.webContents.loadURL).toHaveBeenCalledWith(
+        'file:///launcher/index.html#/store/epic/test-game'
       )
     })
   })
@@ -324,42 +342,42 @@ describe('protocol.ts --no-gui behavior', () => {
     test('returns true when URL has gui=false', () => {
       expect(
         shouldHideWindowForProtocolArgs([
-          'heroic://launch?appName=foo&gui=false'
+          'ember://launch?appName=foo&gui=false'
         ])
       ).toBe(true)
     })
 
     test('accepts gui=0 and gui=no as equivalent to false', () => {
       expect(
-        shouldHideWindowForProtocolArgs(['heroic://launch?appName=foo&gui=0'])
+        shouldHideWindowForProtocolArgs(['ember://launch?appName=foo&gui=0'])
       ).toBe(true)
       expect(
-        shouldHideWindowForProtocolArgs(['heroic://launch?appName=foo&gui=no'])
+        shouldHideWindowForProtocolArgs(['ember://launch?appName=foo&gui=no'])
       ).toBe(true)
     })
 
     test('returns true when setting is enabled', () => {
       mockHideWindowOnProtocolLaunch.mockReturnValue(true)
       expect(
-        shouldHideWindowForProtocolArgs(['heroic://launch/test-game'])
+        shouldHideWindowForProtocolArgs(['ember://launch/test-game'])
       ).toBe(true)
     })
 
     test('returns false when setting is off and URL has no gui param', () => {
       expect(
-        shouldHideWindowForProtocolArgs(['heroic://launch/test-game'])
+        shouldHideWindowForProtocolArgs(['ember://launch/test-game'])
       ).toBe(false)
     })
 
     test('returns false for non-launch protocol URLs even with setting on', () => {
       mockHideWindowOnProtocolLaunch.mockReturnValue(true)
-      expect(shouldHideWindowForProtocolArgs(['heroic://ping'])).toBe(false)
+      expect(shouldHideWindowForProtocolArgs(['ember://ping'])).toBe(false)
     })
 
-    test('returns false when no heroic URL is present', () => {
+    test('returns false when no Ember URL is present', () => {
       mockHideWindowOnProtocolLaunch.mockReturnValue(true)
       expect(
-        shouldHideWindowForProtocolArgs(['/path/to/heroic', '--some-flag'])
+        shouldHideWindowForProtocolArgs(['/path/to/ember', '--some-flag'])
       ).toBe(false)
     })
   })

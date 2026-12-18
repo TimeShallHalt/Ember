@@ -37,3 +37,9 @@ flatpak-build
 .env
 
 playwright-report
+
+/storybook-static
+/screenshots/*
+!/screenshots/README.md
+/test-results
+/ember-test-results

@@ -1,5 +1,5 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
-import react from '@vitejs/plugin-react-swc'
+
 import svgr from 'vite-plugin-svgr'
 import path from 'path'
 
@@ -16,6 +16,7 @@ const dependenciesToNotExternalize = [
 
 export default defineConfig(({ mode }) => ({
   main: {
+    publicDir: false,
     build: {
       rollupOptions: {
         input: 'src/backend/main.ts',
@@ -26,12 +27,13 @@ export default defineConfig(({ mode }) => ({
       },
       outDir: 'build/main',
       minify: false,
-      sourcemap: 'inline'
+      sourcemap: mode === 'development' ? 'inline' : false
     },
     resolve: { alias: srcAliases },
     plugins: [externalizeDepsPlugin({ exclude: dependenciesToNotExternalize })]
   },
   preload: {
+    publicDir: false,
     build: {
       rollupOptions: {
         input: {
@@ -52,10 +54,12 @@ export default defineConfig(({ mode }) => ({
   },
   renderer: {
     root: '.',
+    esbuild: { jsx: 'automatic' },
     build: {
       rollupOptions: {
         input: path.resolve('index.html'),
         output: {
+          entryFileNames: 'assets/ember.js',
           chunkFileNames: `assets/[name].js`,
           assetFileNames: `assets/[name].[ext]`
         }
@@ -63,10 +67,11 @@ export default defineConfig(({ mode }) => ({
       target: 'esnext',
       outDir: 'build',
       emptyOutDir: false,
+      copyPublicDir: false,
       minify: true,
       sourcemap: mode === 'development' ? 'inline' : false
     },
     resolve: { alias: srcAliases },
-    plugins: [react(), svgr()]
+    plugins: [svgr()]
   }
 }))

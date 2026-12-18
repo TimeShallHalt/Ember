@@ -983,10 +983,10 @@
         "removepath": "Remover"
     },
     "tray": {
-        "about": "Sobre o Heroic",
-        "quit": "Sair do Heroic",
-        "reload": "Recarregar o Heroic",
-        "show": "Mostrar o Heroic"
+        "about": "Sobre o Ember",
+        "quit": "Sair do Ember",
+        "reload": "Recarregar o Ember",
+        "show": "Mostrar o Ember"
     },
     "two_col_table": {
         "save_hint": "Alterações nesta tabela não são salvas automaticamente. Clique no botão +"

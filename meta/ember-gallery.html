@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Ember • Screen gallery</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        background: #0a0b0e;
+        color: #f3f5f9;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        padding: 2rem clamp(1rem, 4vw, 5rem) 5rem;
+        max-width: 1850px;
+      }
+      header,
+      nav,
+      dialog footer {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+      header {
+        margin-bottom: 1rem;
+      }
+      header svg {
+        width: 32px;
+        height: 32px;
+      }
+      h1 {
+        font-size: 1.65rem;
+        margin: 0;
+        letter-spacing: -0.035em;
+      }
+      h1 span {
+        font-weight: 400;
+        color: #b7bfce;
+        margin-left: 0.7rem;
+      }
+      header small {
+        margin-left: auto;
+        font-size: 0.9rem;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        padding-block: 1rem;
+        background: #0a0b0e;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        color: #b7bfce;
+      }
+      select,
+      button,
+      footer a {
+        background: #191c24;
+        font: inherit;
+        color: #f3f5f9;
+        padding: 0.55rem 0.9rem;
+        border: 1px solid #333945;
+        border-radius: 7px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid #ff6b2c;
+        outline-offset: 3px;
+      }
+      button:hover,
+      footer a:hover {
+        border-color: #ff6b2c;
+      }
+      output {
+        color: #ff824d;
+        margin-left: auto;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(355px, 100%), 1fr));
+        gap: 2rem 1.5rem;
+        padding-top: 0.5rem;
+      }
+      main a {
+        display: block;
+        color: inherit;
+        text-decoration: none;
+      }
+      main img {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+        border: 1px solid #333945;
+        border-radius: 0.6rem;
+        background: #12141a;
+      }
+      main a:hover img {
+        border-color: #ff6b2c;
+      }
+      strong {
+        display: block;
+        margin: 0.65rem 0 0.15rem;
+        font-size: 1.07rem;
+      }
+      small,
+      p {
+        color: #a6afbf;
+        font-size: 0.93rem;
+      }
+      p {
+        margin: 2rem 0;
+      }
+      dialog {
+        width: 100vw;
+        max-width: none;
+        height: 100dvh;
+        max-height: none;
+        border: none;
+        padding: 1rem;
+        background: #06070a;
+      }
+      dialog[open] {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 1rem;
+      }
+      dialog img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      dialog footer {
+        justify-content: center;
+        gap: 0.5rem;
+      }
+      dialog strong {
+        margin: 0 1rem 0 0;
+        font-size: 1rem;
+      }
+      @media (max-width: 750px) {
+        nav {
+          position: static;
+          gap: 0.7rem;
+        }
+        header small {
+          margin: 0;
+        }
+        output {
+          margin-left: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <!--mark-->
+      <h1>Ember <span>Screen gallery</span></h1>
+      <small>Desktop preview · 1440 × 976 · Demo accounts</small>
+    </header>
+    <nav aria-label="Filter screenshots">
+      <label
+        >Screen
+        <select id="screen">
+          <option value="">All screens</option>
+        </select></label
+      >
+      <label
+        >Accounts
+        <select id="demo">
+          <option value="">All configurations</option>
+          <option value="all">All connected</option>
+          <option value="one">One connected</option>
+          <option value="none">None connected</option>
+        </select>
+      </label>
+      <label
+        >State
+        <select id="state">
+          <option value="">All states</option>
+          <option value="ready">Ready</option>
+          <option value="loading">Loading</option>
+          <option value="empty">Empty</option>
+          <option value="error">Error</option>
+          <option value="offline">Offline</option>
+        </select>
+      </label>
+      <button id="reset">Reset</button>
+      <output aria-live="polite"></output>
+    </nav>
+    <main></main>
+    <noscript>Open the frames directory to view each screenshot.</noscript>
+    <p>
+      Prices, accounts and activity are sample data. Game artwork belongs to its
+      respective owners.
+    </p>
+    <dialog aria-labelledby="caption">
+      <img id="preview" alt="" />
+      <footer>
+        <strong id="caption" aria-live="polite"></strong>
+        <button id="previous">Previous</button>
+        <button id="next">Next</button>
+        <a id="original" target="_blank" rel="noopener">Full size</a>
+        <button id="close" autofocus>Close</button>
+      </footer>
+    </dialog>
+    <script>
+      const shots = /*shots*/ []
+      const one = (selector) => document.querySelector(selector)
+      const screens = one('#screen')
+      const accounts = one('#demo')
+      const states = one('#state')
+      const grid = one('main')
+      const dialog = one('dialog')
+      const unique = new Map(shots.map((shot) => [shot.id, shot.title]))
+      for (const [id, title] of unique) screens.add(new Option(title, id))
+      let selected = []
+      let current = 0
+
+      function caption(shot) {
+        const group = {
+          all: 'All connected',
+          one: 'One connected',
+          none: 'None connected'
+        }[shot.demo]
+        return group + ' · ' + shot.state[0].toUpperCase() + shot.state.slice(1)
+      }
+
+      function view(index) {
+        current = (index + selected.length) % selected.length
+        const shot = selected[current]
+        one('#preview').src = one('#original').href = 'frames/' + shot.filename
+        one('#preview').alt = shot.title
+        one('#caption').textContent = shot.title + ' · ' + caption(shot)
+        if (!dialog.open) dialog.showModal()
+      }
+
+      function render() {
+        grid.replaceChildren()
+        selected = shots.filter(
+          (shot) =>
+            (!accounts.value || shot.demo === accounts.value) &&
+            (!screens.value || shot.id === screens.value) &&
+            (!states.value || shot.state === states.value)
+        )
+        one('output').textContent = selected.length + ' of ' + shots.length
+        if (!selected.length)
+          grid.textContent = 'No screenshots match these filters.'
+        selected.forEach((shot, index) => {
+          const card = document.createElement('a')
+          card.href = 'frames/' + shot.filename
+          const image = new Image(1440, 976)
+          image.loading = 'lazy'
+          image.alt = ''
+          image.src = card.href
+          const heading = document.createElement('strong')
+          heading.textContent = shot.title
+          const subheading = document.createElement('small')
+          subheading.textContent = caption(shot)
+          card.append(image, heading, subheading)
+          card.onclick = (event) => {
+            if (
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return
+            event.preventDefault()
+            view(index)
+          }
+          grid.append(card)
+        })
+      }
+      for (const control of [accounts, screens, states])
+        control.onchange = render
+      one('#reset').onclick = () => {
+        screens.value = accounts.value = states.value = ''
+        render()
+      }
+      one('#previous').onclick = () => view(current - 1)
+      one('#next').onclick = () => view(current + 1)
+      one('#close').onclick = () => dialog.close()
+      dialog.onkeydown = (event) => {
+        if (event.key === 'ArrowLeft') view(current - 1)
+        if (event.key === 'ArrowRight') view(current + 1)
+      }
+      render()
+    </script>
+  </body>
+</html>

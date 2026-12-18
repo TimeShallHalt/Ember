@@ -1,0 +1,24 @@
+Ember
+Copyright (C) 2026 Ember contributors
+
+Ember is an independent, modified version of Heroic Games Launcher.
+Copyright (C) the original Heroic Games Launcher contributors.
+Based on v2.22.4, commit 59fd6cc39418415dec5c99339d63fd4d62f1d584.
+https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher
+Licensed under GPL-3.0-only. See COPYING for the full terms.
+
+2026-12-18
+Changed the application name, visual identity, protocol, distribution metadata,
+configuration paths, startup defaults, updater and desktop integration.
+Replaced the active renderer with a new interface, components, themes, command
+palette, accessibility and controller support. Added the provider registry,
+store adapters, store windows, read-only Steam integration, local game import,
+download scheduling, sandboxed preload bridge and native preferences.
+Added development fixtures, Storybook, packaging checks and integration tests.
+See FORK.md for scope and build notes.
+
+Archivo and Inter variable fonts are distributed with their respective
+SIL Open Font License texts. The accompanying helper programs retain their own
+licenses and copyrights. See build/licenses/HELPERS.txt for release and source links and
+build/licenses/ember-helpers.json for binary checksums. Store names and marks belong to their respective owners.
+This fork is not affiliated with or endorsed by the original project or stores.

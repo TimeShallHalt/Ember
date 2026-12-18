@@ -1,0 +1,138 @@
+.ember-welcome {
+  isolation: isolate;
+  position: relative;
+  block-size: 100%;
+  width: 100%;
+  overflow: auto;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  display: grid;
+  container: welcome / size;
+  grid-template-rows: minmax(56px, 1fr) auto minmax(48px, 1fr);
+  padding-inline: var(--space-5);
+}
+
+.ember-welcome-landscape {
+  position: absolute;
+  pointer-events: none;
+  width: 100%;
+  height: min(47%, 36vw);
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+}
+
+.ember-welcome-far {
+  fill: color-mix(in srgb, var(--accent) 13%, var(--bg-base));
+  stroke: color-mix(in srgb, var(--accent) 25%, var(--bg-base));
+}
+
+.ember-welcome-middle {
+  fill: color-mix(in srgb, var(--accent) 6%, var(--bg-base));
+}
+
+.ember-welcome > header {
+  display: flex;
+  align-self: start;
+  justify-content: space-between;
+  margin-top: var(--space-4);
+}
+
+.ember-welcome-main {
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 560px);
+  min-width: 0;
+}
+
+.ember-welcome-main h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 clamp(28px, 4.2vw, 36px)/1.15 var(--font-display);
+  letter-spacing: -0.01em;
+  text-align: center;
+  margin: 0;
+}
+
+.ember-welcome[data-step='1'] h1 {
+  font-size: clamp(56px, 6vw, 72px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  gap: var(--space-3);
+  line-height: 1.02;
+}
+
+.ember-welcome[data-step='1'] h1 img {
+  width: 1.08em;
+  height: 1.08em;
+}
+
+.ember-welcome-main > p {
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: center;
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--text-secondary);
+}
+
+.ember-welcome[data-step='1'] .ember-welcome-main > p {
+  font-size: clamp(15px, 2vw, 19px);
+  margin-top: var(--space-5);
+  margin-bottom: var(--space-6);
+}
+
+.ember-welcome-main > .e-button {
+  min-width: 184px;
+}
+
+.ember-welcome-main > :is(.pref-account-list, .pref-themes, .e-empty) {
+  margin-bottom: var(--space-6);
+  width: 100%;
+}
+
+.ember-welcome > footer {
+  justify-self: center;
+  align-self: end;
+  padding-block: var(--space-6);
+}
+
+.ember-welcome > footer > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ember-welcome > footer > span > span {
+  background: var(--text-tertiary);
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+}
+.ember-welcome > footer > span > [aria-current='step'] {
+  background: var(--accent);
+  width: var(--space-5);
+}
+
+@container welcome (height < 700px) {
+  .ember-welcome > header {
+    margin-top: var(--space-2);
+  }
+  .ember-welcome > footer {
+    padding-block: var(--space-4);
+  }
+  .ember-welcome-main .pref-account--compact {
+    padding-block: 6px;
+  }
+  .ember-welcome-main > .pref-account-list {
+    margin-bottom: var(--space-4);
+  }
+  .ember-welcome-main h1 {
+    font-size: 28px;
+  }
+  .ember-welcome-main > p {
+    margin-bottom: var(--space-4);
+  }
+}

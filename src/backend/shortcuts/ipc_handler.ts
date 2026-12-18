@@ -1,11 +1,6 @@
 import { existsSync } from 'graceful-fs'
 import { addListener, addHandler } from 'backend/ipc'
 import i18next from 'i18next'
-import {
-  addNonSteamGame,
-  isAddedToSteam,
-  removeNonSteamGame
-} from './nonesteamgame/nonesteamgame'
 import { shortcutFiles } from './shortcuts/shortcuts'
 import { notify } from 'backend/dialog/dialog'
 import { isMac } from 'backend/constants/environment'
@@ -55,19 +50,4 @@ addListener('removeShortcut', async (event, appName, runner) => {
     body: isMac ? bodyMac : body,
     title: i18next.t('box.shortcuts.title', 'Shortcuts Removed')
   })
-})
-
-addHandler('addToSteam', async (event, appName, runner) => {
-  const game = getGame(appName, runner)
-  return addNonSteamGame(game)
-})
-
-addHandler('removeFromSteam', async (event, appName, runner) => {
-  const game = getGame(appName, runner)
-  return removeNonSteamGame(game)
-})
-
-addHandler('isAddedToSteam', async (event, appName, runner) => {
-  const game = getGame(appName, runner)
-  return isAddedToSteam(game)
 })

@@ -10,3 +10,7 @@ sign/
 signatures/version1/cla.json
 playwright-report
 pnpm-lock.yaml
+
+/storybook-static
+/screenshots
+/test-results

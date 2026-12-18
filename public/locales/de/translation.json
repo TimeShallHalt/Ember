@@ -975,7 +975,7 @@
         "removepath": "Pfad entfernen"
     },
     "tray": {
-        "about": "Über Heroic",
+        "about": "Über Ember",
         "quit": "Beenden",
         "reload": "Neu laden",
         "show": "Anzeigen"
@@ -992,7 +992,7 @@
         "manageaccounts": "Konten verwalten",
         "quit": "Beenden",
         "cancel": "Abbrechen",
-        "quitMessage": "Möchtest du Heroic wirklich beenden?"
+        "quitMessage": "Möchtest du Ember wirklich beenden?"
     },
     "webview": {
         "controls": {

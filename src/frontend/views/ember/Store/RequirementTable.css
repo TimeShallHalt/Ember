@@ -1,0 +1,40 @@
+.emb-requirements header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.emb-requirements header h2 {
+  margin: 0;
+}
+.emb-requirements table {
+  width: 100%;
+  border-spacing: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.emb-requirements th,
+.emb-requirements td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+.emb-requirements tbody:last-child tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.emb-requirements th[scope='rowgroup'] {
+  background: var(--bg-raised);
+  font-weight: 600;
+}
+.emb-requirements th[scope='row'] {
+  color: var(--text-secondary);
+  font-weight: 500;
+  width: 30%;
+}

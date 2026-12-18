@@ -1,24 +1,36 @@
 import { dialog, app } from 'electron'
 import { logError, logInfo, LogPrefix } from './logger'
 import i18next from 'i18next'
-import { GameInfo, LaunchOption, Runner } from 'common/types'
+import { GameInfo, Runner } from 'common/types'
 import { getMainWindow } from './main_window'
-import { sendFrontendMessage } from './ipc'
 import { libraryManagerMap } from './storeManagers'
 import { launchEventCallback } from './launcher'
 import { z } from 'zod'
 import { windowIcon } from './constants/paths'
-import { Path } from './schemas'
 import { isCLINoGui } from './constants/environment'
 import { GlobalConfig } from './config'
 
 const RUNNERS = z.enum(['legendary', 'gog', 'nile', 'sideload'])
+const storeRoutes = {
+  legendary: 'epic',
+  gog: 'gog',
+  nile: 'amazon',
+  sideload: 'local'
+}
 
-function parseHeroicUrl(args: string[]): URL | undefined {
-  const urlStr = args.find((arg) => arg.startsWith('heroic://'))
+function parseEmberUrl(args: string[]): URL | undefined {
+  const urlStr = args.find((arg) => arg.startsWith('ember://'))
   if (!urlStr) return
   try {
-    return new URL(urlStr)
+    const url = new URL(urlStr)
+    if (url.username || url.password || url.port || url.hash) return
+    // Only identify a library title. A deep link never chooses executables,
+    // passes arguments or changes launch settings on the user's behalf.
+    for (const key of url.searchParams.keys()) {
+      if (!['appName', 'runner', 'gui'].includes(key)) return
+      if (url.searchParams.getAll(key).length !== 1) return
+    }
+    return url
   } catch {
     return
   }
@@ -29,11 +41,11 @@ function urlRequestsNoGui(url: URL): boolean {
   return guiParam === 'false' || guiParam === '0' || guiParam === 'no'
 }
 
-// Returns true when a `heroic://launch/...` URL in `args` should suppress
+// Returns true when an `ember://launch/...` URL in `args` should suppress
 // the main window: either the URL carries `gui=false` (or `0`/`no`), or the
 // user enabled the `hideWindowOnProtocolLaunch` setting.
 export function shouldHideWindowForProtocolArgs(args: string[]): boolean {
-  const url = parseHeroicUrl(args)
+  const url = parseEmberUrl(args)
   if (!url || url.hostname !== 'launch') return false
   if (urlRequestsNoGui(url)) return true
   try {
@@ -44,10 +56,10 @@ export function shouldHideWindowForProtocolArgs(args: string[]): boolean {
 }
 
 export function handleProtocol(args: string[]) {
-  const url = parseHeroicUrl(args)
+  const url = parseEmberUrl(args)
   if (!url) return
 
-  logInfo(['Received', url.href], LogPrefix.ProtocolHandler)
+  logInfo(['Received launcher link', url.hostname], LogPrefix.ProtocolHandler)
 
   switch (url.hostname) {
     case 'ping':
@@ -66,29 +78,21 @@ function handlePing(url: URL) {
 async function handleLaunch(url: URL) {
   let appName
   let runnerStr
-  let args: string[] = []
-  let altExe: Path | undefined = undefined
 
   // Windows automatically adds a trailing / to shortcuts
   if (url.pathname && url.pathname !== '/') {
     // Old-style pathname URLs:
-    // - `heroic://launch/Quail`
-    // - `heroic://launch/legendary/Quail`
+    // - `ember://launch/Quail`
+    // - `ember://launch/legendary/Quail`
     const splitPath = url.pathname.split('/').filter(Boolean)
+    if (splitPath.length > 2) return
     appName = splitPath.pop()
     runnerStr = splitPath.pop()
   } else {
     // New-style params URL:
-    // `heroic://launch?appName=Quail&runner=legendary&arg=foo&arg=bar`
+    // `ember://launch?appName=Quail&runner=legendary`
     appName = url.searchParams.get('appName')
     runnerStr = url.searchParams.get('runner')
-    args = url.searchParams.getAll('arg').map(decodeURIComponent)
-
-    const altExeParameter = url.searchParams.get('altExe')
-    if (altExeParameter) {
-      const altExeParse = Path.safeParse(decodeURIComponent(altExeParameter))
-      if (altExeParse.success) altExe = altExeParse.data
-    }
   }
 
   if (!appName) {
@@ -96,13 +100,24 @@ async function handleLaunch(url: URL) {
     return
   }
 
+  if (
+    appName.length > 255 ||
+    /[/\\:]/.test(appName) ||
+    appName === '.' ||
+    appName === '..' ||
+    Array.from(appName).some((char) => char.charCodeAt(0) < 32)
+  ) {
+    return
+  }
+
   let runner: Runner | undefined
   const runnerParse = RUNNERS.safeParse(runnerStr)
+  if (runnerStr != null && !runnerParse.success) return
   if (runnerParse.success) {
     runner = runnerParse.data
   }
   const gameInfo = findGame(appName, runner)
-  if (!gameInfo) {
+  if (!gameInfo || gameInfo.app_name !== appName) {
     return logError(
       `Could not receive game data for ${appName}!`,
       LogPrefix.ProtocolHandler
@@ -118,13 +133,6 @@ async function handleLaunch(url: URL) {
     GlobalConfig.get().getSettings().hideWindowOnProtocolLaunch === true
 
   if (is_installed) {
-    let launchOption: LaunchOption | undefined = undefined
-    if (altExe)
-      launchOption = {
-        type: 'altExe',
-        executable: altExe
-      }
-
     if (hideForThisLaunch) {
       const mainWindow = getMainWindow()
       if (mainWindow?.isVisible()) {
@@ -139,9 +147,7 @@ async function handleLaunch(url: URL) {
     return launchEventCallback({
       appName: appName,
       runner: gameInfo.runner,
-      skipVersionCheck: settings.ignoreGameUpdates,
-      args,
-      launchArguments: launchOption
+      skipVersionCheck: settings.ignoreGameUpdates
     })
   }
 
@@ -153,10 +159,10 @@ async function handleLaunch(url: URL) {
   const { response } = await dialog.showMessageBox(mainWindow, {
     buttons: [i18next.t('box.yes'), i18next.t('box.no')],
     cancelId: 1,
-    message: `${title} ${i18next.t(
-      'box.protocol.install.not_installed',
-      'Is Not Installed, do you wish to Install it?'
-    )}`,
+    message: i18next.t('box.protocol.install.open_detail', {
+      defaultValue: '{{title}} is not installed. Open its page in Ember?',
+      title
+    }),
     title: title,
     icon: windowIcon
   })
@@ -168,7 +174,11 @@ async function handleLaunch(url: URL) {
       )
       mainWindow.show()
     }
-    sendFrontendMessage('installGame', appName, gameInfo.runner)
+    const provider = RUNNERS.safeParse(gameInfo.runner)
+    if (!provider.success) return
+    const target = new URL(mainWindow.webContents.getURL())
+    target.hash = `/store/${storeRoutes[provider.data]}/${encodeURIComponent(appName)}`
+    await mainWindow.webContents.loadURL(target.href)
   } else if (response === 1) {
     logInfo('Not installing game', LogPrefix.ProtocolHandler)
     if (isCLINoGui) {

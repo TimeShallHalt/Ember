@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Ember
+Comment=Browse, install and play games from your connected stores
+Type=Application
+Exec=ember %u
+Icon=games.ember.launcher
+StartupWMClass=Ember
+Terminal=false
+SingleMainWindow=true
+Categories=Game;
+MimeType=x-scheme-handler/ember;

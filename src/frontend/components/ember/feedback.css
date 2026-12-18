@@ -1,0 +1,119 @@
+.e-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  background-color: var(--border-subtle);
+  color: var(--accent);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.e-bar > span {
+  display: block;
+  height: 100%;
+  background-color: currentColor;
+  border-radius: inherit;
+  transition: width var(--dur-base) linear;
+}
+.e-bar:not([aria-valuenow]) > span {
+  width: 40%;
+  animation: e-progress 1.6s var(--ease) infinite alternate;
+}
+@keyframes e-progress {
+  to {
+    transform: translateX(150%);
+  }
+}
+
+.e-ring {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--accent);
+  font: 700 30px/1 var(--font-display);
+  font-feature-settings: 'tnum';
+}
+.e-ring > * {
+  grid-area: 1 / 1;
+}
+.e-ring circle {
+  transition: stroke-dashoffset var(--dur-base) linear;
+}
+.e-ring > span {
+  color: var(--text-primary);
+}
+
+.e-skeleton {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-raised);
+  border-radius: var(--radius-md);
+}
+.e-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    var(--bg-overlay) 50%,
+    transparent 70%
+  );
+  animation: e-shimmer 1.6s linear infinite;
+}
+@keyframes e-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.e-skeleton--card {
+  aspect-ratio: 3/4;
+}
+.e-skeleton--row {
+  height: 72px;
+}
+.e-skeleton--hero {
+  height: min(520px, 36.1vw);
+  border-radius: var(--radius-lg);
+}
+.e-skeleton--text {
+  height: 1em;
+  border-radius: var(--radius-sm);
+}
+
+.e-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 220px;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.e-empty__icon {
+  color: var(--text-secondary);
+  margin-bottom: var(--space-2);
+}
+.e-empty--error .e-empty__icon {
+  color: var(--danger);
+}
+.e-empty h2 {
+  max-width: 40ch;
+  text-wrap: balance;
+}
+.e-empty__body {
+  max-width: 56ch;
+  color: var(--text-secondary);
+}
+.e-empty__action {
+  margin-top: var(--space-3);
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

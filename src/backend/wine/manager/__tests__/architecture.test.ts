@@ -9,6 +9,15 @@ import {
   wineDownloaderInfoStore
 } from '../utils'
 
+// Exercise Linux catalogue refresh on every test host, including Windows.
+jest.mock('backend/constants/environment', () => ({
+  ...jest.requireActual<typeof import('backend/constants/environment')>(
+    'backend/constants/environment'
+  ),
+  isLinux: true,
+  isWindows: false,
+  isMac: false
+}))
 jest.mock('backend/logger')
 jest.mock('backend/ipc')
 jest.mock('../downloader/main', () => ({
