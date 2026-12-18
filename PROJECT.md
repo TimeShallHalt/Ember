@@ -9,6 +9,7 @@ Start with [README.md](README.md) for the desktop app, [FORK.md](FORK.md) for th
 | Desktop startup and windows | [main.ts](src/backend/main.ts), [main_window.ts](src/backend/main_window.ts) |
 | Typed renderer API | [types](src/common/types/ember.ts), [preload](src/preload/index.ts), [IPC](src/backend/providers/ipc.ts) |
 | Library and accounts | [runtime](src/backend/providers/runtime.ts), [registry](src/backend/providers/registry.ts), [manager adapters](src/backend/providers/official.ts) |
+| Local identification and game details | [data flow](PROVIDERS.md#local-game-information), [executable matching](src/backend/providers/localIdentity.ts), [metadata service](src/backend/providers/localMetadata.ts), [detail panel](src/frontend/views/ember/Store/LocalInfo.tsx) |
 | Downloads, discovery and permissions | [queue](src/backend/providers/officialQueue.ts), [local files](src/backend/providers/nativeLibrary.ts), [validation](src/backend/providers/nativeValidation.ts) |
 | Settings and launch options | [preferences](src/backend/providers/native.ts), [game settings](src/backend/providers/nativeGame.ts) |
 | Navigation and state | [shell](src/frontend/shell), [renderer state](src/frontend/shell/engineContext.tsx), [view contracts](src/frontend/shell/useEmber.tsx) |

@@ -5,12 +5,14 @@ import type {
   EmberSnapshot,
   GameSummary,
   LaunchSettings,
+  LocalGameCandidate,
   ProviderId,
   Settings
 } from 'common/types/ember'
 import { names } from '../engine'
 import { gameKey } from '../useEmber'
 import { mockAccounts, mockDownloads, mockEntries, mockGames } from './index'
+import { applyMockInfo, mockEditions } from './localInfo'
 
 export type Scenario = 'all' | 'one' | 'none' | 'large' | 'clean'
 const delay = (ms: number) =>
@@ -25,8 +27,10 @@ export function createDemo(
   empty = false
 ): EmberBridge {
   const accounts = mockAccounts()
-  const games = empty ? [] : mockGames()
-  const localTemplate = games.find((game) => game.provider === 'local')
+  const catalog = empty ? [] : mockGames()
+  const editions = catalog.flatMap(mockEditions)
+  const games = catalog.map((game) => ({ ...game }))
+  const localTemplate = catalog.find((game) => game.provider === 'local')
   const entries = empty ? [] : mockEntries()
   const downloads = empty || scenario === 'clean' ? [] : mockDownloads()
   const settings: Partial<Settings> = {
@@ -55,6 +59,25 @@ export function createDemo(
     }
   }
   const allGames: GameSummary[] = games.flatMap((g) => [g, ...(g.dlc ?? [])])
+  const originalMatches = new Map(
+    games.flatMap((game) =>
+      game.localInfo?.match ? [[game.id, game.localInfo.match] as const] : []
+    )
+  )
+  function edition(choice?: Pick<LocalGameCandidate, 'source' | 'id'>) {
+    return editions.find(
+      ({ match }) => match.id === choice?.id && match.source === choice.source
+    )
+  }
+  function localGame(id: string) {
+    const game = games.find((g) => g.id === id && g.provider === 'local')
+    if (!game) throw new Error('Local game unavailable.')
+    return game
+  }
+  function lookupAllowed() {
+    if (settings.localMetadata === false)
+      throw new Error('Online game info is off.')
+  }
   const find = (provider: ProviderId, id: string) => {
     const g = allGames.find(
       (item) => item.id === id && item.provider === provider
@@ -211,6 +234,7 @@ export function createDemo(
             (item) => item.provider === provider && item.gameId === id
           )
           if (entry >= 0) entries.splice(entry, 1)
+          originalMatches.delete(id)
           launchPrefs.delete(gameKey(game))
           notify()
         } else {
@@ -305,6 +329,36 @@ export function createDemo(
     },
     disconnect: (id) => get(id).disconnect(),
     detail: (provider, id) => get(provider).getDetail(id),
+    async localCandidates(id, query) {
+      await delay(100)
+      localGame(id)
+      lookupAllowed()
+      const term = query.trim().toLowerCase()
+      return editions
+        .filter(({ match }) => term && match.title.toLowerCase().includes(term))
+        .slice(0, 8)
+        .map(({ match }) => match)
+    },
+    async localMatch(id, choice) {
+      await delay(100)
+      const game = localGame(id)
+      if (choice === 'clear') {
+        applyMockInfo(game, 'ignored')
+      } else {
+        lookupAllowed()
+        const current = game.localInfo
+        const manual = choice !== 'retry' || current?.manual === true
+        const result = edition(
+          choice === 'retry'
+            ? (current?.match ?? originalMatches.get(id))
+            : choice
+        )
+        if (!result) throw new Error('No game found.')
+        applyMockInfo(game, result, manual)
+      }
+      notify()
+    },
+    localSource: () => Promise.resolve(),
     async search(query) {
       return (
         await Promise.all([...providers.values()].map((p) => p.search(query)))
@@ -383,6 +437,13 @@ export function createDemo(
       const { steamApiKey, ...safe } = patch
       if (steamApiKey !== undefined) safe.steamApiKeySaved = !!steamApiKey
       Object.assign(settings, safe)
+      if (safe.localMetadata === true) {
+        for (const game of games) {
+          if (game.localInfo?.status !== 'disabled') continue
+          const source = edition(originalMatches.get(game.id))
+          if (source) applyMockInfo(game, source)
+        }
+      }
       localStorage.setItem(prefsKey, JSON.stringify(settings))
       notify()
       return Promise.resolve()
@@ -422,6 +483,9 @@ export function createDemo(
           owned: true,
           addedAt: Date.now()
         }
+        if (source.localInfo?.match)
+          originalMatches.set(game.id, source.localInfo.match)
+        if (settings.localMetadata === false) applyMockInfo(game, 'disabled')
         games.push(game)
         allGames.push(game)
         notify()

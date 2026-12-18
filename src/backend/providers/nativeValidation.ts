@@ -12,6 +12,7 @@ const providerName = z.string().regex(/^[a-z][a-z0-9-]{0,49}$/)
 // API keys are accepted separately and never serialized with exportable preferences.
 export const settingsPatch = z
   .object({
+    localMetadata: z.boolean(),
     language: z.string().regex(/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/),
     startOnBoot: z.boolean(),
     minimiseToTray: z.boolean(),

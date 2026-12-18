@@ -21,6 +21,36 @@ The pinned release has no itch.io or Humble account manager. Their reserved IDs 
 5. Managers own installation, launch and removal. [The queue bridge](src/backend/providers/officialQueue.ts) translates manager progress, handles pause, resume, cancellation and ordering, and yields `InstallEvent` records. The queue can use independent stores concurrently. It allows one active worker per manager because workers share writable store data. The external helpers have no shared bandwidth limiter.
 6. The shell builds its actions from each account's capabilities. The runtime checks capabilities again and restricts game actions to known IDs. A store result never grants ownership.
 
+## Local game information
+
+Ember can enrich an existing local entry without changing its title, game ID, launch settings, ownership, collections or play history. The main process applies a display overlay in [localMetadata.ts](src/backend/providers/localMetadata.ts). Import and launch remain available while a lookup is pending or offline.
+
+1. The offline [identity resolver](src/backend/providers/localIdentity.ts) compares the installation folder and executable suffix with the bundled [Ludusavi index](https://github.com/mtkennerly/ludusavi-manifest/tree/c9b4bd461eabb9d153d082c86f1d845ae76f97d3). A unique pair identifies a public Steam app ID without a remote title search. The resolver ignores ambiguous pairs and never executes index data.
+2. An optional, locally imported Discord-format list can supply a game title for a recognized executable. The built-in folder and executable pair takes priority. Other games fall back to their [cleaned display title](src/backend/providers/localMatch.ts). Ember does not send installation paths or read executable contents.
+3. For a title search, Ember requests the US English [Steam](https://store.steampowered.com/) and [GOG](https://www.gog.com/) catalogs. An automatic match requires a unique normalized title within the preferred store. Steam takes priority when both stores list the title. Unsupported or ambiguous matches can be corrected in **Game information**. Manual choices are limited to results the main process returned for that entry.
+4. A confirmed Steam ID can retrieve [Valve compatibility ratings](https://partner.steamgames.com/doc/steamhardware/compat), [ProtonDB community reports](https://www.protondb.com/) and [IGN identifiers](https://www.wikidata.org/wiki/Property:P5385) and review scores from [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing). For scores Ember prefers PC reviews, then unqualified reviews. It omits conflicting or missing scores. No IGN article text is copied.
+5. Native Linux releases, SteamOS compatibility, Steam Deck status and ProtonDB ratings are separate signals. [Steam disclosures](https://partner.steamgames.com/doc/store/review_process) and [GOG's DRM-free policy](https://www.gog.com/en/about_gog) describe the listed edition only. Missing information stays unknown. Ember does not infer the protection of an installed binary.
+
+Automatic requests run one game at a time with at least 1.6 seconds between starts. The [cache](src/backend/providers/localCache.ts) stores validated records by hashed local ID under `providers/local` in Ember's profile. Saved matches work offline. On library refresh, entries older than 24 hours become eligible for a new request. A failure preserves the last good match. Turning off **Look up local game info** stops requests. **Remove match** prevents automatic rematching until the user refreshes that game or chooses a result.
+
+### Optional Discord-format detection list
+
+Under **Settings → Integrations → Game detection list**, choose **Import JSON** and select a local UTF-8 JSON array up to 20 MiB that you are authorized to use. An example with fictional data follows.
+
+```json
+[
+  {
+    "name": "Star Meadow",
+    "executables": [
+      { "name": "bin/StarMeadow.exe", "os": "win32" },
+      { "name": "StarMeadow.x86_64", "os": "linux" }
+    ]
+  }
+]
+```
+
+The importer keeps game names, relative executable names and supported OS labels. It drops unrelated fields. **Replace JSON** and **Remove list** affect Ember's stored copy. The original file stays intact. Ember does not log in to Discord, scrape its game directory or collect activity data. See [Discord's developer policy](https://docs.discord.com/developers/policies-and-agreements/developer-policy).
+
 ## Worked example
 
 To add a supported library source, first give it an ID in the shared `ProviderId` union. The following example uses the reserved `itchio` ID to show where a future official account client would fit. It is documentation only. The pinned release supplies no such client.

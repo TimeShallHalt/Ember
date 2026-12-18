@@ -11,6 +11,7 @@ import type { EmberState, InstallState } from './useEmber'
 import { gameKey } from './useEmber'
 
 export const defaultSettings: Settings = {
+  localMetadata: true,
   theme: 'dark',
   accent: 'ember',
   cardSize: 'standard',

@@ -40,6 +40,8 @@ export interface Provider {
   listLibrary(): Promise<GameSummary[]>
   listCachedLibrary?(): Promise<GameSummary[]>
   listEntries?(): Promise<LibraryEntry[]>
+  /** Main-process only. Used for offline game identification. */
+  localExecutable?(gameId: string): string | undefined
   search(
     query: string,
     page?: number,

@@ -135,4 +135,16 @@
   .ember-welcome-main > p {
     margin-bottom: var(--space-4);
   }
+  .ember-welcome-main .pref-scanner {
+    gap: var(--space-2);
+  }
+  .ember-welcome-main .pref-scanner .pref-row {
+    padding-block: var(--space-2);
+  }
+  .ember-welcome-main .pref-paths {
+    max-height: clamp(88px, 100cqh - 360px, 42vh);
+  }
+  .ember-welcome-main .pref-paths label {
+    padding-block: var(--space-2);
+  }
 }

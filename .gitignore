@@ -43,3 +43,4 @@ playwright-report
 !/screenshots/README.md
 /test-results
 /ember-test-results
+/public/game-index.json

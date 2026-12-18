@@ -10,6 +10,7 @@ import type {
 } from 'common/types/ember'
 import { catalog, type Title } from './catalog'
 import { avatarUrl } from './avatars'
+import { mockCandidate, mockLocalInfo } from './localInfo'
 import details from './details.json'
 
 // Keep timestamps identical across reads and return fresh objects on every call.
@@ -174,10 +175,14 @@ export function mockGames(): GameDetail[] {
       ? Math.min(awardTotal, Math.ceil(playtimeMinutes / 98))
       : 0
     const score = 96 - (index % 8)
+    const coverUrl = path + 'cover.jpg'
     return {
       id,
       provider,
       title,
+      ...(provider === 'local' && {
+        localInfo: mockLocalInfo(mockCandidate({ id, title, coverUrl }))
+      }),
       featured,
       trending,
       tagline,
@@ -198,7 +203,7 @@ export function mockGames(): GameDetail[] {
         game.priceCents === undefined
           ? undefined
           : usd(game.priceCents, game.discount),
-      coverUrl: path + 'cover.jpg',
+      coverUrl,
       heroUrl: path + 'hero.jpg',
       logoUrl: game.textTitle ? undefined : path + 'logo.png',
       capsuleUrl: path + 'capsule.jpg',

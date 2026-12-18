@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowRight, Check, Folder, FolderPlus } from 'lucide-react'
 import {
   Button,
@@ -8,6 +8,7 @@ import {
 } from 'frontend/components/ember'
 import { useEmber } from 'frontend/shell/useEmber'
 import type { NativeInfo } from 'common/types/ember'
+import { Row, Toggle } from './Controls'
 
 export function useDeviceInfo() {
   const { info, isDemo } = useEmber()
@@ -38,6 +39,51 @@ export function useDeviceInfo() {
   return { data, failed, reload: () => setRevision((n) => n + 1) }
 }
 
+export function LocalMetadata({
+  busy,
+  onBusy
+}: {
+  busy: boolean
+  onBusy: (busy: boolean) => void
+}) {
+  const { settings, updateSettings } = useEmber()
+  const enabled = settings.localMetadata ?? true
+  const description = useId()
+
+  async function save(localMetadata: boolean) {
+    // The switch updates optimistically. Wait for the desktop preference before importing.
+    onBusy(true)
+    try {
+      await updateSettings({ localMetadata })
+    } finally {
+      onBusy(false)
+    }
+  }
+
+  return (
+    <Row
+      field="localMetadata"
+      description={
+        <span id={description}>
+          Ember matches folders and executables locally. For artwork, DRM
+          notices, Linux ratings and IGN links, Ember sends only game titles or
+          public app IDs to Steam, GOG, ProtonDB and Wikidata. Files and paths
+          stay on this device.
+          {!enabled && ' Saved matches stay in your library.'}
+        </span>
+      }
+    >
+      <Toggle
+        field="localMetadata"
+        checked={enabled}
+        busy={busy}
+        describedBy={description}
+        onChange={save}
+      />
+    </Row>
+  )
+}
+
 interface Props {
   onDone: () => void
   onBusy: (busy: boolean) => void
@@ -50,7 +96,7 @@ export function Scanner({ onDone, onBusy, onboarding }: Props) {
   const [custom, setCustom] = useState<string[]>([])
   const [unselected, setUnselected] = useState<string[]>([])
   const [counts, setCounts] = useState<Record<string, number>>()
-  const [pending, setPending] = useState<'scan' | 'pick'>()
+  const [pending, setPending] = useState<'scan' | 'pick' | 'metadata'>()
   const done = useRef<HTMLButtonElement>(null)
   const [error, setError] = useState('')
   const folders = [...new Set([...(data?.folders ?? []), ...custom])]
@@ -138,6 +184,17 @@ export function Scanner({ onDone, onBusy, onboarding }: Props) {
         <p className="pref-description">
           No folders detected. Add a folder to scan.
         </p>
+      )}
+      {onboarding && (
+        <div className="pref-group">
+          <LocalMetadata
+            busy={!!pending}
+            onBusy={(saving) => {
+              setPending(saving ? 'metadata' : undefined)
+              onBusy(saving)
+            }}
+          />
+        </div>
       )}
       {pending === 'scan' && <ProgressBar label="Scanning folders" />}
       {error && (

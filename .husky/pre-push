@@ -1,2 +1,15 @@
 #!/bin/bash
-pnpm run codecheck && pnpm run lint:ember && pnpm run test:ci
+# Git for Windows can see Corepack even when only pnpm.cmd is on PATH.
+run_ember_check() {
+  if command -v pnpm >/dev/null 2>&1; then
+    pnpm run "$@"
+  else
+    corepack pnpm run "$@"
+  fi
+}
+
+# The archive overwrite tests can take more than five seconds under Git Bash.
+run_ember_check codecheck &&
+  run_ember_check lint:ember &&
+  run_ember_check test:ci --testTimeout=30000 &&
+  node --test meta/ember-game-index.test.cjs
