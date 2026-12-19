@@ -73,6 +73,7 @@ interface AstralRecord {
   executable?: string
   sizeBytes?: number
   installedAt: number
+  steamId?: string
   coverUrl?: string
   capsuleUrl?: string
   platforms?: string[]
@@ -578,27 +579,26 @@ export function createAstralProvider(): Provider {
       }
       return games
     },
-    listCachedLibrary() {
-      const saved = records ?? {}
-      return Promise.resolve(
-        Object.values(saved).map((record) => {
-          const game = details.get(record.gameId)
-          return game
-            ? summaryFor(game, true)
-            : summaryFor(
-                {
-                  slug: record.gameId,
-                  title: record.title,
-                  containerId: '',
-                  platforms: record.platforms ?? ['windows'],
-                  sizeBytes: record.sizeBytes,
-                  coverUrl: record.coverUrl,
-                  capsuleUrl: record.capsuleUrl
-                },
-                true
-              )
-        })
-      )
+    async listCachedLibrary() {
+      const saved = await loadRecords()
+      return Object.values(saved).map((record) => {
+        const game = details.get(record.gameId)
+        return game
+          ? summaryFor(game, true)
+          : summaryFor(
+              {
+                slug: record.gameId,
+                title: record.title,
+                steamId: record.steamId,
+                containerId: '',
+                platforms: record.platforms ?? ['windows'],
+                sizeBytes: record.sizeBytes,
+                coverUrl: record.coverUrl,
+                capsuleUrl: record.capsuleUrl
+              },
+              true
+            )
+      })
     },
     async listEntries() {
       const saved = await loadRecords()
@@ -896,6 +896,7 @@ async function* installAstral(
       executable: executableName ? join(root, executableName) : undefined,
       sizeBytes: downloaded,
       installedAt: Date.now(),
+      steamId: game.steamId,
       coverUrl: game.coverUrl,
       capsuleUrl: game.capsuleUrl,
       platforms: game.platforms
