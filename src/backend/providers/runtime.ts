@@ -16,6 +16,9 @@ import type {
 } from 'common/types/ember'
 import { isOnline, onConnectivityChange } from 'backend/online_monitor'
 import { appFolder, publicDir } from 'backend/constants/paths'
+import { AppUpdates } from 'backend/updates/appUpdates'
+import { GameDatabase } from 'backend/updates/gameDatabase'
+import { isUpdateRestarting } from 'backend/updates/restart'
 import { NativeActivity } from './nativeActivity'
 import { LocalMetadata } from './localMetadata'
 import { LocalDetection } from './localDetection'
@@ -24,6 +27,8 @@ import { allProviders, getProvider } from './registry'
 import type { Provider } from './types'
 import {
   controlTask,
+  hasActiveTransfers,
+  hasRunningLaunches,
   listTasks,
   registerBuiltins,
   setDownloadLimit,
@@ -66,7 +71,22 @@ export class EmberRuntime {
   private readonly state = new Map<ProviderId, ProviderState>()
   private readonly settings: NativeSettings
   private readonly metadata: LocalMetadata
-  private readonly detection = new LocalDetection(appFolder, publicDir)
+  private readonly database: GameDatabase = new GameDatabase(
+    appFolder,
+    publicDir,
+    () => this.notify(),
+    (rows, persist) => this.detection.applyIndex(rows, persist),
+    () => this.revisitLocal()
+  )
+  private readonly detection: LocalDetection = new LocalDetection(
+    appFolder,
+    publicDir,
+    () => this.database.readCached()
+  )
+  private readonly updates = new AppUpdates(
+    () => this.notify(),
+    () => this.updateBlocked()
+  )
   private localGeneration = 0
   private readonly jobs = new Set<string>()
   private readonly busy = new Set<ProviderId>()
@@ -88,6 +108,7 @@ export class EmberRuntime {
     registerBuiltins()
     this.settings = new NativeSettings(window)
     this.metadata = new LocalMetadata(appFolder, () => this.notify(120))
+    this.updates.start(this.online)
     this.updateLookups()
     setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)
     for (const provider of allProviders())
@@ -101,6 +122,8 @@ export class EmberRuntime {
     const unsubscribe = subscribeTasks(() => this.notify(300))
     window.once('closed', () => {
       unsubscribe()
+      this.updates.close()
+      this.database.close()
       this.metadata.close()
       this.searchRequest?.abort()
       clearTimeout(this.pending)
@@ -108,6 +131,7 @@ export class EmberRuntime {
     onConnectivityChange((status) => {
       if (window.isDestroyed() || status === 'check-online') return
       this.online = status === 'online'
+      this.updates.setOnline(this.online)
       this.updateLookups()
       this.notify()
       if (this.online && this.storesReady) this.warm()
@@ -115,10 +139,21 @@ export class EmberRuntime {
   }
 
   private updateLookups() {
-    this.metadata.configure(
-      this.settings.current.localMetadata !== false,
-      this.online
+    const enabled = this.settings.current.localMetadata !== false
+    this.metadata.configure(enabled, this.online)
+    this.database.configure(enabled, this.online && process.env.CI !== 'e2e')
+  }
+
+  private updateBlocked() {
+    if (this.running.size || hasRunningLaunches() || hasActiveTransfers())
+      return true
+    // Paused downloads have a pending async iterator but no running worker.
+    const paused = new Set(
+      listTasks()
+        .filter((task) => task.state === 'paused')
+        .map((task) => task.provider + ':' + task.gameId)
     )
+    return [...this.jobs].some((key) => !paused.has(key))
   }
 
   private async start() {
@@ -155,6 +190,8 @@ export class EmberRuntime {
   private view(): EmberSnapshot {
     const stores = [...this.state.values()]
     return {
+      appUpdate: this.updates.state,
+      databaseUpdate: this.database.state,
       accounts: stores.map(({ account }) => ({
         ...account,
         syncing: this.busy.has(account.provider)
@@ -221,6 +258,19 @@ export class EmberRuntime {
         this.notify()
       })
     }
+  }
+
+  private revisitLocal() {
+    const local = this.state.get('local')
+    if (!local || this.window.isDestroyed()) return
+    void this.identifyLocal(
+      getProvider('local'),
+      local.games,
+      local.entries
+    ).catch(() => {
+      this.errors.set('local', 'Could not refresh local game information.')
+      this.notify()
+    })
   }
 
   private async identifyLocal(
@@ -470,6 +520,7 @@ export class EmberRuntime {
     if (this.running.has(token))
       throw new Error('Close this game before changing its installation.')
     if (this.jobs.has(token)) return
+    if (isUpdateRestarting()) throw new Error('Ember is restarting to update.')
     if (action === 'play') {
       requireCapability(provider, 'launch')
       if (!game.installed) throw new Error('This game is not installed.')
@@ -529,6 +580,7 @@ export class EmberRuntime {
   }
 
   async download(id: string, action: DownloadAction) {
+    if (isUpdateRestarting()) throw new Error('Ember is restarting to update.')
     const task = listTasks().find((item) => item.id === id)
     if (!task) throw new Error('Download no longer available.')
     if (action === 'open') {
@@ -601,6 +653,9 @@ export class EmberRuntime {
   }
 
   async native(action: NativeAction) {
+    if (action === 'check-updates') return this.updates.check()
+    if (action === 'restart-update') return this.updates.restart()
+    if (action === 'refresh-database') return this.database.refresh()
     if (action === 'import-detection' || action === 'remove-detection') {
       await this.detection.ready()
       const importing = action === 'import-detection'

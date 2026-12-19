@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   GameDetail,
   GameSummary,
@@ -32,9 +33,41 @@ type Item = {
   revision: number
   writing?: number
   job?: AbortController
+  manualJob?: boolean
   search?: AbortController
   offered?: LocalGameCandidate[]
   retryAt?: number
+}
+
+// A miss belongs to one query. Keep the original local name out of the cache
+// and invalidate a negative result when the index supplies a different ID.
+function lookupKey(item: Item) {
+  const source = item.hint?.source ?? 'title'
+  const value = item.hint?.source === 'index' ? item.hint.appId : item.query
+  return createHash('sha256')
+    .update(JSON.stringify([source, value]))
+    .digest('hex')
+}
+
+function compatibleCache(item: Item, stored: LocalCacheEntry) {
+  const { status, match, manual, identifiedBy } = stored.info
+  if (status === 'ignored' || (manual && match)) return stored
+  if (!match) return stored.lookupKey === lookupKey(item) ? stored : undefined
+  if (item.hint?.source === 'index') {
+    if (match.source !== 'steam' || match.id !== item.hint.appId) return
+    // A new index can confirm an existing title match. Keep its age and fields.
+    return {
+      ...stored,
+      info: { ...stored.info, identifiedBy: 'index' as const }
+    }
+  }
+  if (
+    item.hint?.source === identifiedBy &&
+    item.query &&
+    sameLocalTitle(item.query, match.title)
+  )
+    return stored
+  return undefined
 }
 
 // A catalog is evidence about one edition. Prefer Steam for its compatibility
@@ -135,6 +168,7 @@ export class LocalMetadata {
     item.job?.abort()
     item.search?.abort()
     item.job = undefined
+    item.manualJob = undefined
     item.writing = undefined
     item.search = undefined
     item.offered = undefined
@@ -171,6 +205,19 @@ export class LocalMetadata {
           ? localSearchTitle(hint.title)
           : localSearchTitle(game.title, folder ? folder + '/' : undefined)
       const previous = this.items.get(game.id)
+      // An index update must not cancel an explicit selection, or replace
+      // a pinned edition or the user's decision to leave this game unmatched.
+      if (
+        previous &&
+        (previous.manualJob || (!previous.job && previous.cache?.info.manual))
+      ) {
+        previous.query = query
+        previous.hint = hint
+        if (previous.cache && !previous.cache.info.manual)
+          previous.cache = compatibleCache(previous, previous.cache)
+        this.schedule(previous)
+        continue
+      }
       if (
         previous &&
         query === previous.query &&
@@ -207,16 +254,7 @@ export class LocalMetadata {
         const item = added[offset++]
         const stored = await this.cache.read(item.id).catch(() => undefined)
         if (this.items.get(item.id) !== item || item.ready) continue
-        if (stored) {
-          const { match, manual, identifiedBy } = stored.info
-          const compatible =
-            item.hint?.source === 'index'
-              ? match?.source === 'steam' && item.hint.appId === match.id
-              : item.hint?.source === identifiedBy &&
-                (!match ||
-                  (item.query && sameLocalTitle(item.query, match.title)))
-          if (manual || compatible) item.cache = stored
-        }
+        if (stored) item.cache = compatibleCache(item, stored)
         item.ready = true
         item.revision = ++this.serial
         this.schedule(item)
@@ -229,7 +267,13 @@ export class LocalMetadata {
   }
 
   private schedule(item: Item) {
-    if (!this.available || !item.ready || item.job || this.queue.has(item))
+    if (
+      !this.available ||
+      !item.ready ||
+      item.job ||
+      item.writing ||
+      this.queue.has(item)
+    )
       return
     const info = item.cache?.info
     if (
@@ -320,17 +364,20 @@ export class LocalMetadata {
 
   private async save(item: Item, entry: LocalCacheEntry) {
     item.writing = entry.info.revision
-    const validated = await this.cache.write(item.id, entry)
-    if (
-      item.writing !== entry.info.revision ||
-      this.items.get(item.id) !== item
-    )
-      return
-    item.cache = validated
-    item.revision = ++this.serial
-    item.writing = undefined
-    item.retryAt = undefined
-    this.changed()
+    try {
+      const validated = await this.cache.write(item.id, entry)
+      if (
+        item.writing !== entry.info.revision ||
+        this.items.get(item.id) !== item
+      )
+        return
+      item.cache = validated
+      item.revision = ++this.serial
+      item.retryAt = undefined
+      this.changed()
+    } finally {
+      if (item.writing === entry.info.revision) item.writing = undefined
+    }
   }
 
   private async lookup(item: Item, selected?: LocalGameCandidate) {
@@ -342,14 +389,14 @@ export class LocalMetadata {
     item.job = controller
     const previous = item.cache?.info
     const manual = Boolean(selected || (previous?.manual && previous.match))
+    item.manualJob = manual
     item.revision = ++this.serial
     this.changed()
     try {
-      let candidate = selected ?? previous?.match
+      // The ID remains authoritative even if the listing's title changed.
       const appId =
-        !candidate && item.hint?.source === 'index'
-          ? item.hint.appId
-          : undefined
+        !manual && item.hint?.source === 'index' ? item.hint.appId : undefined
+      let candidate = appId ? undefined : (selected ?? previous?.match)
       if (!candidate && !appId && item.query) {
         const games = await searchLocalCatalog(item.query, signal)
         signal.throwIfAborted()
@@ -363,6 +410,7 @@ export class LocalMetadata {
       signal.throwIfAborted()
       if (!record) {
         await this.save(item, {
+          lookupKey: lookupKey(item),
           info: {
             status: 'unmatched',
             updatedAt: Date.now(),
@@ -410,6 +458,7 @@ export class LocalMetadata {
       item.retryAt = Date.now() + retryAfter
       if (!item.cache?.info.match && !selected) {
         await this.save(item, {
+          lookupKey: lookupKey(item),
           info: {
             status: 'error',
             updatedAt: Date.now(),
@@ -421,6 +470,7 @@ export class LocalMetadata {
     } finally {
       if (item.job === controller) {
         item.job = undefined
+        item.manualJob = undefined
         item.revision = ++this.serial
         this.changed()
       }

@@ -24,6 +24,12 @@ from the Ludusavi project by Matthew T. Kennerly, distributed under the MIT
 license. See build/licenses/ludusavi.LICENSE in a packaged application.
 External data sources are described in PROVIDERS.md.
 
+2026-12-18
+Added automatic game detection database refreshes, offline cache validation
+and launcher updates for Windows x64 NSIS installations and Linux x64
+AppImages. The database worker includes the js-yaml parser with its MIT
+license. See UPDATES.md for release verification and installation details.
+
 Archivo and Inter variable fonts are distributed with their respective
 SIL Open Font License texts. The accompanying helper programs retain their own
 licenses and copyrights. See build/licenses/HELPERS.txt for release and source links and

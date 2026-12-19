@@ -8,8 +8,11 @@ import { backendEvents } from 'backend/backend_events'
 import {
   addToQueue,
   getQueueInformation,
-  initQueue
+  hasActiveTransfers,
+  initQueue,
+  resumeCurrentDownload
 } from 'backend/downloadmanager/downloadqueue'
+import { setUpdateRestarting } from 'backend/updates/restart'
 import {
   controlTask,
   listTasks,
@@ -201,4 +204,59 @@ it('cancels preparation before dispatch', async () => {
   })
   await stream.next()
   expect(mockActive.has('waiting')).toBe(false)
+})
+
+describe('update restart', () => {
+  afterEach(() => {
+    setUpdateRestarting(false)
+    mockQueue.clear()
+  })
+
+  it('tracks preparation and waits for a paused helper to finish stopping', async () => {
+    const game = job('legendary', 'pausing')
+    const preparation = addToQueue(game)
+    expect(getQueueInformation().elements).toHaveLength(0)
+    expect(hasActiveTransfers()).toBe(true)
+    await preparation
+    expect(hasActiveTransfers()).toBe(true)
+    const pausing = controlTask(jobKey(game), 'pause')
+    expect(getQueueInformation().state).toBe('paused')
+    expect(hasActiveTransfers()).toBe(true)
+    await pausing
+    await flush()
+    expect(hasActiveTransfers()).toBe(false)
+  })
+
+  it('detects persisted runnable work before queue initialization', () => {
+    mockQueue.set('queue', [job('gog', 'gog-redist')])
+    expect(hasActiveTransfers()).toBe(true)
+    setUpdateRestarting(true)
+    initQueue()
+    expect(mockActive.has('gog-redist')).toBe(false)
+  })
+
+  it('prevents new transfers and restarts of paused jobs during handoff', async () => {
+    const paused = job('legendary', 'suspended')
+    paused.status = 'paused'
+    mockQueue.set('queue', [paused])
+    setUpdateRestarting(true)
+    await addToQueue(job('nile', 'new'))
+    await controlTask(jobKey(paused), 'resume')
+    resumeCurrentDownload()
+    expect(getQueueInformation().elements).toEqual([paused])
+    expect(hasActiveTransfers()).toBe(false)
+  })
+
+  it('settles an observed transfer if shutdown interrupts preparation', async () => {
+    const game = job('legendary', 'interrupted')
+    const stream = queueInstall(game, () => undefined)
+    await stream.next()
+    const result = stream.next()
+    expect(hasActiveTransfers()).toBe(true)
+    setUpdateRestarting(true)
+    expect((await result).value).toMatchObject({ type: 'error' })
+    expect((await stream.next()).done).toBe(true)
+    expect(mockActive.has('interrupted')).toBe(false)
+    expect(hasActiveTransfers()).toBe(false)
+  })
 })

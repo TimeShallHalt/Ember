@@ -1,7 +1,9 @@
 import { createContext, useContext } from 'react'
 import type {
   Account,
+  AppUpdateState,
   Capability,
+  DatabaseUpdateState,
   DownloadAction,
   DownloadTask,
   EmberBridge,
@@ -34,6 +36,8 @@ export type InstallState =
 export type ViewState = 'ready' | 'loading' | 'empty' | 'error' | 'offline'
 
 export interface EmberState {
+  appUpdate?: AppUpdateState
+  databaseUpdate?: DatabaseUpdateState
   localCandidates: EmberBridge['localCandidates']
   localMatch: EmberBridge['localMatch']
   localSource: EmberBridge['localSource']

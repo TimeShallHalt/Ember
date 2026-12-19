@@ -4,19 +4,27 @@ A desktop launcher, storefront and game library for Linux x86-64 and Windows 10/
 
 ## Run the desktop application
 
-- On Windows, open `dist/Ember-2.22.4-Setup-x64.exe` to install, or run `dist/win-unpacked/Ember.exe` directly. The local build is unsigned.
-- On Linux, extract `dist/Ember-2.22.4-linux-x64.tar.gz` into a user-owned directory. Run `./ember` inside the extracted directory. The included desktop entry expects the executable on your PATH. See [Linux notes](FORK.md#linux).
+- On Windows, install the x64 setup file from `dist/` for automatic updates. You can also run `dist/win-unpacked/Ember.exe` directly and update it manually. Local builds are unsigned by default.
+- On Linux, put the x64 AppImage in a writable directory you own. Name it `Ember.AppImage` so updates replace it in place. Run `chmod +x Ember.AppImage` and then `./Ember.AppImage`. For manual updates, use the [Linux tar archive](FORK.md#linux).
 - Select **Get started**. Account connection and folder scans are optional. You can revisit them in **Settings**, under **Integrations** and **Storage**.
 - **Add game** opens a local file picker. Removing a local title from the library leaves its files in place. Official store uninstalls use the store manager.
 - Steam uses OpenID for identity. To import remote ownership, add your own Web API key in **Settings**, under **Integrations**. Your profile and game details must be public. Installed Steam games open through the Steam client.
 
 ## Identify local games
 
-Add a game or scan a folder. Ember first compares the selected executable and its installation folder with a built-in game index on your computer. Clear matches get cover art, descriptions, ratings where available, Linux compatibility and the matched edition’s DRM disclosures. Matching runs in the background for existing games too.
+Add a game or scan a folder. Ember compares the executable name and installation folder with a local game database. Clear matches get cover art, descriptions, ratings where available, Linux compatibility and the matched edition’s DRM disclosures. Matching runs in the background for existing games too.
 
 Open the game’s **Overview** and find **Game information**. Use **Find a match** to search for an unrecognized game, **Change match** to choose a different edition, or **Remove match** to keep a game unlinked. A missing DRM notice means **Unknown**. Your installed copy can differ from the catalog edition.
 
-**Look up local game info** is on by default. Switch it off during setup or under **Settings → Integrations** to stop new lookups. Saved information stays available. Ember sends a public game ID or a cleaned game title for matching. File paths, executable contents and account credentials stay local. See [data sources and optional Discord-format lists](PROVIDERS.md#local-game-information).
+Ember includes a game database and checks for new detection rules daily. No manual JSON import is needed. To check immediately, go to **Settings → Integrations → Game database** and choose **Refresh database**.
+
+**Look up local game info** is on by default. Switch it off during setup or under **Settings → Integrations** to pause both online lookups and database updates. Saved information stays available. For [catalog lookups](PROVIDERS.md#local-game-information), Ember sends a public game ID or a cleaned game title. File paths, executable contents and account credentials stay local.
+
+## Update Ember
+
+Installed Windows x64 copies and writable Linux x64 AppImages check for stable releases on GitHub. A verified update downloads in the background and installs when you quit Ember. Closing to the tray keeps Ember running.
+
+Open **Settings → About** and choose **Check now**. Once an update is ready, close running games and finish or pause downloads to **Restart to update**. Older builds without the updater need one manual installation. See [launcher updates and recovery](UPDATES.md#runtime-behavior).
 
 ## Try the interface without an account
 
@@ -47,6 +55,7 @@ Open [the local preview](http://127.0.0.1:5173/?demo=all#/). Press **F8** to swi
 
 - [Project map for contributors and parallel work](PROJECT.md)
 - [Build instructions, architecture, verification and limitations](FORK.md)
+- [Launcher updates and release verification](UPDATES.md)
 - [Provider capabilities and integration example](PROVIDERS.md)
 - [Screenshot coverage](screenshots/README.md) and [development artwork sources](src/frontend/shell/mock/README.md)
 - [Changes and attribution](NOTICE), [GPL-3.0-only](COPYING), [helper programs](public/licenses/HELPERS.txt)

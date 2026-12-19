@@ -38,8 +38,11 @@ import { queueInstall } from './officialQueue'
 import { createAstralProvider } from './astral'
 import { pathIsLocal, steamManaged } from './nativeValidation'
 
+export { hasRunningLaunches } from 'backend/launcher'
+
 export {
   controlTask,
+  hasActiveTransfers,
   listTasks,
   subscribeTasks,
   setDownloadLimit

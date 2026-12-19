@@ -81,6 +81,7 @@ const ign = {
 }
 const search = jest.mocked(searchLocalCatalog)
 const load = jest.mocked(loadLocalCatalog)
+const indexed = jest.mocked(loadIndexedSteamGame)
 const changed = jest.fn()
 let temp: DirResult
 let metadata: LocalMetadata
@@ -123,29 +124,46 @@ async function start(enabled = true, online = true) {
   await metadata.reconcile([game], [entry])
 }
 
+function indexHint(appId = steam.id) {
+  return new Map([[game.id, { source: 'index' as const, appId }]])
+}
+
+function seedMatch(age = 0) {
+  return new LocalCache(temp.name).write(game.id, {
+    info: {
+      status: 'matched',
+      match: steam,
+      revision: 1,
+      updatedAt: Date.now() - age
+    },
+    fields: { description: 'Earlier edition' }
+  })
+}
+
 // The initial reconcile deliberately returns before network access completes.
 // Subscribe to the same updates as the renderer instead of sleeping.
+async function until(ready: () => boolean) {
+  if (ready()) return
+  await new Promise<void>((resolve) => {
+    changed.mockImplementation(() => {
+      if (ready()) resolve()
+    })
+  })
+}
+
 async function status(expected: LocalGameInfo['status']) {
   const current = () => metadata.summary(game).localInfo?.status
-  if (current() === 'pending') {
-    await new Promise<void>((resolve) => {
-      changed.mockImplementation(() => {
-        if (current() !== 'pending') resolve()
-      })
-    })
-  }
+  await until(() => current() !== 'pending')
   expect(current()).toBe(expected)
 }
 
 it('uses only the known app ID for opaque executables and preserves the match offline', async () => {
   const opaque = { ...game, title: 'Game' }
   const hint = new Map([[game.id, { source: 'index' as const, appId: '620' }]])
-  jest
-    .mocked(loadIndexedSteamGame)
-    .mockResolvedValueOnce({
-      ...steam,
-      fields: { description: 'Indexed game' }
-    })
+  jest.mocked(loadIndexedSteamGame).mockResolvedValueOnce({
+    ...steam,
+    fields: { description: 'Indexed game' }
+  })
   metadata.configure(true, true)
   await metadata.reconcile([opaque], [entry], hint)
   await status('matched')
@@ -181,6 +199,127 @@ it('looks up only the recognized game title from an imported detection list', as
     new Map([[game.id, { source: 'index', appId: '620' }]])
   )
   expect(metadata.summary(imported).localInfo?.status).toBe('ignored')
+})
+
+it('promotes a fresh title match when confirmed by the new index, without another fetch', async () => {
+  await seedMatch()
+  await start()
+  await metadata.reconcile([game], [entry], indexHint())
+  expect(metadata.summary(game).localInfo).toMatchObject({
+    identifiedBy: 'index',
+    match: steam
+  })
+  expect(metadata.detail(detail).description).toBe('Earlier edition')
+  expect(search).not.toHaveBeenCalled()
+  expect(indexed).not.toHaveBeenCalled()
+})
+
+it('immediately reapplies a changed indexed ID and drops unsupported hints for generic names', async () => {
+  await seedMatch()
+  const opaque = { ...game, title: 'Launcher' }
+  metadata.configure(true, true)
+  await metadata.reconcile([opaque], [entry], indexHint())
+  indexed.mockResolvedValueOnce({
+    source: 'steam',
+    id: '400',
+    title: 'Portal',
+    url: 'https://store.steampowered.com/app/400/',
+    fields: { description: 'New edition' }
+  })
+  await metadata.reconcile([opaque], [entry], indexHint('400'))
+  await status('matched')
+  expect(indexed.mock.calls[0][0]).toBe('400')
+  expect(metadata.detail(detail).description).toBe('New edition')
+  await metadata.reconcile([opaque], [entry])
+  expect(metadata.summary(opaque).localInfo?.status).toBe('unmatched')
+  expect(metadata.detail(detail).description).toBe('')
+  expect(search).not.toHaveBeenCalled()
+})
+
+it('refreshes expired indexed listings by ID even if the store title changed', async () => {
+  await seedMatch(86_400_001)
+  indexed.mockResolvedValueOnce({
+    ...steam,
+    title: 'Renamed Listing',
+    fields: { description: 'Fresh details' }
+  })
+  metadata.configure(true, true)
+  await metadata.reconcile([game], [entry], indexHint())
+  expect(indexed.mock.calls[0][0]).toBe(steam.id)
+  await until(
+    () => metadata.summary(game).localInfo?.match?.title === 'Renamed Listing'
+  )
+  expect(metadata.summary(game).localInfo?.match?.title).toBe('Renamed Listing')
+  expect(metadata.detail(detail).description).toBe('Fresh details')
+  expect(load).not.toHaveBeenCalled()
+})
+
+it('keeps good metadata and backs off after a failed refresh of the same ID', async () => {
+  await seedMatch(86_400_001)
+  indexed.mockRejectedValueOnce(new Error('Store offline'))
+  metadata.configure(true, true)
+  await metadata.reconcile([game], [entry], indexHint())
+  await metadata.reconcile([game], [entry], indexHint())
+  expect(indexed).toHaveBeenCalledTimes(1)
+  expect(metadata.detail(detail).description).toBe('Earlier edition')
+  expect(metadata.summary(game).localInfo?.match).toEqual(steam)
+})
+
+it('reuses a negative lookup after restart only while the identity is unchanged', async () => {
+  indexed.mockRejectedValueOnce(new Error('Temporarily unavailable'))
+  metadata.configure(true, true)
+  await metadata.reconcile([game], [entry], indexHint('400'))
+  await status('error')
+  metadata.close()
+  metadata = new LocalMetadata(temp.name, changed)
+  metadata.configure(true, true)
+  await metadata.reconcile([game], [entry], indexHint('400'))
+  expect(indexed).toHaveBeenCalledTimes(1)
+  indexed.mockResolvedValueOnce({
+    ...steam,
+    fields: { description: 'Available' }
+  })
+  await metadata.reconcile([game], [entry], indexHint())
+  await status('matched')
+  expect(indexed.mock.calls[1][0]).toBe(steam.id)
+})
+
+it('retries an unmatched game as soon as an index ID becomes available', async () => {
+  search.mockResolvedValueOnce([])
+  await start()
+  await status('unmatched')
+  metadata.close()
+  metadata = new LocalMetadata(temp.name, changed)
+  await start()
+  expect(search).toHaveBeenCalledTimes(1)
+  indexed.mockResolvedValueOnce({ ...steam, fields: {} })
+  await metadata.reconcile([game], [entry], indexHint())
+  await status('matched')
+  expect(metadata.summary(game).localInfo?.identifiedBy).toBe('index')
+})
+
+it('does not interrupt or overwrite a manual choice when the index changes', async () => {
+  await seedMatch()
+  await start()
+  search.mockResolvedValueOnce([gog])
+  await metadata.candidates(game.id, gog.title)
+  let finish!: () => void
+  load.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ ...gog, fields: {} })
+      })
+  )
+  const selecting = metadata.choose(game.id, { source: 'gog', id: gog.id })
+  await metadata.reconcile([game], [entry], indexHint('400'))
+  finish()
+  await selecting
+  await metadata.reconcile([game], [entry], indexHint())
+  expect(metadata.summary(game).localInfo).toMatchObject({
+    manual: true,
+    match: gog
+  })
+  expect(indexed).not.toHaveBeenCalled()
 })
 
 it('automatically decorates the local game without changing its identity or history', async () => {
