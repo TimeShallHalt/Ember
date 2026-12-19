@@ -1,0 +1,21 @@
+[package]
+name = "ember-webview"
+version = "0.1.0"
+edition = "2021"
+description = "A real WebView2 window for download mirrors that gate files behind Turnstile"
+publish = false
+
+[[bin]]
+name = "ember-webview"
+path = "src/main.rs"
+
+[dependencies]
+# wry is the WebView engine Tauri itself uses; a bare wry binary is the same
+# WebView2 runtime without Tauri's config/capability/bundler layers.
+wry = { version = "0.58", default-features = false }
+tao = "0.38"
+serde_json = "1"
+
+[profile.release]
+opt-level = 2
+debug = false

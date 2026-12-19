@@ -8,6 +8,7 @@ Ember registers providers once in the Electron main process. The renderer receiv
 | `gog`    | GOG manager                                   | Library, store, search, install, update, launch, uninstall, cloud saves and achievements |
 | `amazon` | Nile                                          | Library, search, install, update, launch and uninstall                                   |
 | `steam`  | Steam OpenID, owned games and local discovery | Library, search and launch via the Steam client                                          |
+| `astral` | AstralGames public catalogue and peer mirrors | Library, search, install, launch and uninstall                                           |
 | `local`  | Sideload manager                              | Search, add, launch and remove a library entry. Removal preserves the game's files.      |
 
 The pinned release has no itch.io or Humble account manager. Their reserved IDs are available in test fixtures. No production adapter simulates these accounts.

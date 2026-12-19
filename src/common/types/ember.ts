@@ -5,6 +5,7 @@ export type ProviderId =
   | 'steam'
   | 'itchio'
   | 'humble'
+  | 'astral'
   | 'local'
 
 export type Capability =
@@ -27,6 +28,8 @@ export interface Account {
   avatarUrl?: string
   lastSync?: number
   capabilities: Capability[]
+  /** False for public storefronts that have no account to sign out of. */
+  disconnectable?: boolean
 }
 
 export interface LocalGameCandidate {

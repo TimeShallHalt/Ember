@@ -44,3 +44,4 @@ playwright-report
 /test-results
 /ember-test-results
 /public/game-index.json
+/tools/ember-webview/target

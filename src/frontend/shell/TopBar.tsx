@@ -62,6 +62,9 @@ export function AccountSwitcher() {
   const connected = accounts.filter(
     (account) => account.connected && account.provider !== 'local'
   )
+  const disconnectable = connected.filter(
+    (account) => account.disconnectable !== false
+  )
   const current =
     connected.find((account) => account.provider === selected) ?? connected[0]
 
@@ -180,7 +183,7 @@ export function AccountSwitcher() {
             <Link to="/settings/integrations" onClick={close}>
               <UsersRound size={18} /> Manage accounts
             </Link>
-            {connected.length > 0 && (
+            {disconnectable.length > 0 && (
               <button
                 type="button"
                 className="eb-sign-out"
@@ -215,7 +218,9 @@ export function AccountSwitcher() {
               onClick={() => {
                 setConfirm(false)
                 void Promise.all(
-                  connected.map((account) => disconnect(account.provider))
+                  disconnectable.map((account) =>
+                    disconnect(account.provider)
+                  )
                 )
               }}
             >

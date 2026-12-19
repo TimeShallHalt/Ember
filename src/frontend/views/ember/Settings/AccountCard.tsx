@@ -32,7 +32,8 @@ const summaries: Partial<Record<ProviderId, string>> = {
   gog: 'Bring your GOG collection to Ember.',
   amazon: 'Play games claimed with Prime.',
   itchio: 'Bring your indie games into your library.',
-  humble: 'Import purchases from Humble Bundle.'
+  humble: 'Import purchases from Humble Bundle.',
+  astral: 'Search and install games from AstralGames.'
 }
 
 const priority = Object.keys(summaries)
@@ -163,6 +164,7 @@ export function AccountCard({
   const card = useRef<HTMLElement>(null)
   const { provider, connected, displayName, lastSync, capabilities } = account
   const name = account.providerName ?? providerName(provider)
+  const canDisconnect = account.disconnectable !== false
   const locked = disabled || !!pending || account.syncing
   const syncTime = lastSync && Number.isFinite(lastSync) && new Date(lastSync)
   async function run(action: 'connect' | 'sync' | 'disconnect') {
@@ -243,14 +245,16 @@ export function AccountCard({
                   ? 'Syncing…'
                   : 'Sync now'}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={locked}
-                onClick={() => setConfirm(true)}
-              >
-                {pending === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
-              </Button>
+              {canDisconnect && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={locked}
+                  onClick={() => setConfirm(true)}
+                >
+                  {pending === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
+                </Button>
+              )}
             </div>
           )
         ) : (
@@ -295,7 +299,7 @@ export function AccountCard({
       )}
       {!compact && provider === 'steam' && <SteamKey />}
       <Modal
-        open={confirm}
+        open={confirm && canDisconnect}
         title={`Disconnect ${name}?`}
         onClose={() => setConfirm(false)}
       >

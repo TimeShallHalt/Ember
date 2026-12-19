@@ -290,9 +290,18 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
       expect(initial.games).toHaveLength(0)
       expect(initial.downloads).toHaveLength(0)
       expect(initial.errors ?? []).toEqual([])
-      expect(initial.accounts.some((a) => a.connected)).toBe(false)
+      expect(initial.accounts.filter((a) => a.connected)).toEqual([
+        expect.objectContaining({ provider: 'astral', disconnectable: false })
+      ])
       expect(initial.accounts.map((a) => a.provider)).toEqual(
-        expect.arrayContaining(['epic', 'gog', 'amazon', 'steam', 'local'])
+        expect.arrayContaining([
+          'epic',
+          'gog',
+          'amazon',
+          'steam',
+          'astral',
+          'local'
+        ])
       )
       const steam = initial.accounts.find((a) => a.provider === 'steam')!
       expect(steam.capabilities).toContain('launch')
