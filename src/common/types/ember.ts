@@ -22,8 +22,10 @@ export type Capability =
 export interface Account {
   providerName?: string
   syncing?: boolean
-  /** Safe, actionable status for a provider that is still usable from disk. */
+  /** A library refresh failed. Existing games can still be used. */
   syncError?: string
+  /** A store listing failed independently of the saved library. */
+  catalogError?: string
   provider: ProviderId
   connected: boolean
   displayName?: string

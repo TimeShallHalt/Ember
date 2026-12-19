@@ -1,6 +1,6 @@
 # Ember launcher updates
 
-No new GitHub release accompanies this change. Older builds without an updater need one manual installation of an update-capable release.
+If your copy of Ember lacks an updater, [download the latest release](https://github.com/TimeShallHalt/Ember/releases/latest) and run the Windows x64 installer or replace your Linux AppImage once. Ember can then install future stable releases automatically.
 
 ## Runtime behavior
 

@@ -121,8 +121,7 @@ export async function localIgn(
   const request = signal ? AbortSignal.any([signal, timeout]) : timeout
   const data = await localJson(queryUrl(appId), request, 64 * 1024, {
     Accept: 'application/sparql-results+json',
-    'User-Agent':
-      'EmberGameLauncher/2.22.4 (https://github.com/TimeShallHalt/Ember)'
+    'User-Agent': 'EmberGameLauncher (https://github.com/TimeShallHalt/Ember)'
   }).catch(() => undefined)
   if (request.aborted) return
   return readIgn(data, appId)

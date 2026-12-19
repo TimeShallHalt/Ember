@@ -4,8 +4,8 @@ A desktop launcher, storefront and game library for Linux x86-64 and Windows 10/
 
 ## Run the desktop application
 
-- On Windows, install the x64 setup file from `dist/` for automatic updates. You can also run `dist/win-unpacked/Ember.exe` directly and update it manually. Local builds are unsigned by default.
-- On Linux, put the x64 AppImage in a writable directory you own. Name it `Ember.AppImage` so updates replace it in place. Run `chmod +x Ember.AppImage` and then `./Ember.AppImage`. For manual updates, use the [Linux tar archive](FORK.md#linux).
+- On Windows, [download the latest release](https://github.com/TimeShallHalt/Ember/releases/latest) and run the file ending in `-Setup-x64.exe` to enable automatic updates. For local builds, you can also run `dist/win-unpacked/Ember.exe` directly and update it manually. Local builds are unsigned by default.
+- On Linux, [download the x64 AppImage](https://github.com/TimeShallHalt/Ember/releases/latest) and save it as `Ember.AppImage` in a writable directory you own. Run `chmod +x Ember.AppImage` and then `./Ember.AppImage`. For manual updates, use the [Linux tar archive](FORK.md#linux).
 - Select **Get started**. Account connection and folder scans are optional. You can revisit them in **Settings**, under **Integrations** and **Storage**.
 - **Add game** opens a local file picker. Removing a local title from the library leaves its files in place. Official store uninstalls use the store manager.
 - Ember detects installed Steam games without a key or sign-in. For an extra library, select its root, `steamapps` or `steamapps/common` when scanning. Steam handles launching.

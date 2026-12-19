@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.22.5 — Ember
+
+- Ember now identifies local games and adds artwork, descriptions, IGN ratings where available, Linux compatibility reports and store disclosures about DRM. The bundled game database checks for updates daily.
+- Fixed Steam sign-in redirects and detection of additional Steam library folders. If a sync fails, Ember keeps your last successful import and shows the reason on the Steam account card.
+- Installed AstralGames titles stay visible offline and during catalog refreshes. You can search beyond the first page of the store.
+- Installed Windows x64 copies and writable Linux x64 AppImages download verified updates in the background and install them when you quit.
+
 ## 2.2.6 Oden - Hotfix 5
 
 ### What's Changed

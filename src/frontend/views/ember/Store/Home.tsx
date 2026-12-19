@@ -209,7 +209,7 @@ function Catalog({
   }
 
   const empty =
-    !matches.length && !term && !account.syncError && !account.syncing
+    !matches.length && !term && !account.catalogError && !account.syncing
 
   function noResults() {
     if (result === 'loading') return 'Searching the store…'
@@ -327,10 +327,10 @@ function Storefront({ provider }: { provider?: ProviderId }) {
       )}
       {store?.syncing ? (
         <span role="status">Refreshing store…</span>
-      ) : store?.syncError ? (
+      ) : store?.catalogError ? (
         <div className="emb-store__notice" role="status">
           <span>
-            {store.syncError}
+            {store.catalogError}
             {data.games.length > data.libraryGames.length &&
               ' Showing the previous catalog.'}
           </span>

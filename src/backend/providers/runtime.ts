@@ -39,6 +39,7 @@ import { focusInstalledGame } from './nativeFocus'
 import { readLaunchSettings, writeLaunchSettings } from './nativeGame'
 import { scanLibrary, showFolder } from './nativeLibrary'
 import { gameId, searchText } from './nativeValidation'
+import { catalogErrorMessage } from './astralCatalogError'
 import { SteamSignInError } from './steamAuth'
 import { steamSyncMessage } from './steamErrors'
 
@@ -95,6 +96,7 @@ export class EmberRuntime {
   private readonly running = new Map<string, EmberSnapshot['running'][number]>()
   private readonly errors = new Map<ProviderId, string>()
   private readonly syncErrors = new Map<ProviderId, string>()
+  private readonly catalogErrors = new Map<ProviderId, string>()
   private steamKeyChanged = false
   private readonly knownResults = new Map<string, GameSummary>()
   private readonly started: Promise<void>
@@ -206,6 +208,7 @@ export class EmberRuntime {
       accounts: stores.map(({ account }) => ({
         ...account,
         syncError: this.syncErrors.get(account.provider),
+        catalogError: this.catalogErrors.get(account.provider),
         syncing: this.busy.has(account.provider)
       })),
       games: stores.flatMap(({ account, games, catalog }) =>
@@ -229,7 +232,6 @@ export class EmberRuntime {
 
   /** Read only local caches on startup, and never clear a good library on network failure. */
   private async readLibrary(provider: Provider, remote = false) {
-    const previous = this.state.get(provider.id)
     const account = await provider.refreshAccount()
     const canRead =
       account.connected || provider.id === 'steam' || provider.id === 'local'
@@ -249,13 +251,19 @@ export class EmberRuntime {
             )
           ).filter((entry): entry is LibraryEntry => !!entry)
     }
+    const refreshed = remote ? await provider.refreshAccount() : account
+    const previous = this.state.get(provider.id)
     const ids = new Set(games.map(({ id }) => id))
-    const catalog = account.connected
+    const catalog = refreshed.connected
       ? (previous?.catalog || []).filter((game) => !ids.has(game.id))
       : []
     this.state.set(provider.id, {
       account: {
-        ...(remote ? await provider.refreshAccount() : account),
+        ...refreshed,
+        // The public store has no remote account to report a sync time.
+        ...(provider.id === 'astral' && {
+          lastSync: previous?.account.lastSync
+        }),
         providerName: provider.displayName,
         capabilities: [...provider.capabilities]
       },
@@ -313,17 +321,24 @@ export class EmberRuntime {
       !provider.capabilities.has('store')
     )
       return
-    const ids = new Set(current.games.map((game) => game.id))
-    const games = await provider.search('', 1)
-    if (this.state.get(provider.id) !== current) return
-    // An installable public listing can be marked owned without having a
-    // library record. Only the installed rows belong to the saved library.
-    current.catalog = games.filter((game) => {
-      if (game.provider !== provider.id || ids.has(game.id)) return false
-      if (game.owned && provider.id !== 'astral') return false
-      ids.add(game.id)
-      return true
-    })
+    try {
+      const games = await provider.search('', 1)
+      if (this.state.get(provider.id) !== current) return
+      const ids = new Set(current.games.map((game) => game.id))
+      // An installable public listing can be marked owned without having a
+      // library record. Only the installed rows belong to the saved library.
+      current.catalog = games.filter((game) => {
+        if (game.provider !== provider.id || ids.has(game.id)) return false
+        if (game.owned && provider.id !== 'astral') return false
+        ids.add(game.id)
+        return true
+      })
+      this.catalogErrors.delete(provider.id)
+    } catch (error) {
+      if (provider.id !== 'astral') throw error
+      if (this.state.get(provider.id) === current)
+        this.catalogErrors.set(provider.id, catalogErrorMessage(error))
+    }
   }
 
   private async sync(provider: Provider, explicit: boolean) {
@@ -331,7 +346,6 @@ export class EmberRuntime {
     this.busy.add(provider.id)
     this.errors.delete(provider.id)
     this.notify()
-    let loadingCatalog = false
     try {
       const connected = this.state.get(provider.id)?.account.connected
       if (
@@ -345,6 +359,11 @@ export class EmberRuntime {
         await provider.sync()
       }
       await this.readLibrary(provider, this.online)
+      this.syncErrors.delete(provider.id)
+      if (provider.id === 'astral' && explicit && connected) {
+        const current = this.state.get(provider.id)
+        if (current?.account.connected) current.account.lastSync = Date.now()
+      }
       if (
         this.online &&
         this.settings.current.autoUpdatePolicy === 'auto' &&
@@ -369,9 +388,7 @@ export class EmberRuntime {
         }
       }
       this.notify()
-      loadingCatalog = true
       await this.catalog(provider)
-      this.syncErrors.delete(provider.id)
     } catch (error) {
       if (provider.id === 'steam') {
         // A remote API outage must not hide newly installed Steam games.
@@ -385,14 +402,13 @@ export class EmberRuntime {
         return
       }
       if (provider.id === 'astral') {
-        // A broken local profile should still allow browsing the catalog.
-        if (!loadingCatalog) await this.catalog(provider).catch(() => undefined)
         this.syncErrors.set(
           'astral',
-          loadingCatalog
-            ? 'Could not load the AstralGames catalog. Saved games are still available.'
-            : 'Could not refresh the saved AstralGames library. Check your storage and try again.'
+          'Could not refresh the saved AstralGames library. Check your storage and try again.'
         )
+        // A broken local profile should still allow browsing the catalog.
+        this.notify()
+        await this.catalog(provider)
         return
       }
       this.errors.set(
@@ -441,6 +457,7 @@ export class EmberRuntime {
       this.state.set(id, emptyState(provider))
       this.errors.delete(id)
       this.syncErrors.delete(id)
+      this.catalogErrors.delete(id)
       await this.settings.refreshKey()
       await this.readLibrary(provider)
     } catch (error) {
