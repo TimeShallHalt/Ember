@@ -14,7 +14,15 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep
+} from 'node:path'
 import type { BaseWindow, MessageBoxOptions, OpenDialogOptions } from 'electron'
 import type { EmberSnapshot } from '../src/common/types/ember'
 
@@ -97,7 +105,6 @@ async function catalogFixture(app: ElectronApplication) {
       'www.protondb.com',
       'query-next.wikidata.org'
     ])
-    const original = globalThis.fetch
     const counts = { requests: 0, unexpected: 0 }
     const id = 401000001
     const gog = '401000002'
@@ -114,7 +121,12 @@ async function catalogFixture(app: ElectronApplication) {
             ? input.url
             : input.href
       )
-      if (!domains.has(url.hostname)) return original(input, init)
+      // A saved game must work with its store unavailable. No unhandled
+      // request, including automatic store queries, may reach a live service.
+      if (!domains.has(url.hostname)) {
+        counts.unexpected++
+        return Promise.resolve(new Response(null, { status: 503 }))
+      }
       counts.requests++
       const params = url.searchParams
       if (
@@ -252,8 +264,17 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
         }
       }
     })
-    const page = await desktop.firstWindow()
     const catalog = await catalogFixture(desktop)
+    const page = await desktop.firstWindow()
+    const profile = await desktop.evaluate(({ app }) => app.getPath('userData'))
+    const profilePath = relative(home, profile)
+    if (
+      !profilePath ||
+      isAbsolute(profilePath) ||
+      profilePath.split(sep)[0] === '..'
+    ) {
+      throw new Error('Expected a disposable Ember profile.')
+    }
     page.setDefaultTimeout(10_000)
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('crash', () => errors.push('Renderer crashed'))
@@ -274,10 +295,6 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
           (Date.now() - started) +
           ' ms including Playwright attachment'
       )
-      const profile = await desktop.evaluate(({ app }) =>
-        app.getPath('userData')
-      )
-      expect(relative(home, profile).split(sep)[0]).not.toBe('..')
       expect(
         await page.evaluate(() => ({
           node: 'require' in window || 'process' in window,
@@ -657,6 +674,137 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
       expect(await readFile(file, 'utf8')).toBe(fixture)
       expect(await readFile(join(folder, 'setup.exe'), 'utf8')).toBe(fixture)
       expect(desktop.windows()).toHaveLength(1)
+      expect(errors).toEqual([])
+    })
+
+    const steam = page.getByRole('link', {
+      name: 'Fixture Steam Game, Steam, Installed'
+    })
+    const saved = page.getByRole('link', {
+      name: 'Saved Fixture, AstralGames, Installed'
+    })
+    const before = await catalog.jsonValue()
+    await test.step('scan Steam folders without a Steam account or Web API key', async () => {
+      const library = join(home, 'SteamLibrary')
+      const apps = join(library, 'steamapps')
+      const common = join(apps, 'common')
+      const install = join(common, 'Steam Fixture')
+      const manifest = join(apps, 'appmanifest_401000010.acf')
+      const acf = `"AppState"
+{
+  "appid" "401000010"
+  "name" "Fixture Steam Game"
+  "StateFlags" "4"
+  "installdir" "Steam Fixture"
+}`
+      await mkdir(install, { recursive: true })
+      await writeFile(manifest, acf)
+      await page.mouse.move(1, 1)
+      for (const selected of [common, apps, library]) {
+        await selectFixture(desktop, selected, file)
+        const count = await page.evaluate(async () => {
+          const bridge = window.ember!
+          const path = await bridge.pickFolder()
+          if (!path) throw new Error('Missing Steam test folder.')
+          return bridge.scan([path])
+        })
+        expect(count).toEqual({ [selected]: 1 })
+        await expect(steam).toBeVisible()
+      }
+      await page.evaluate(() => window.ember!.refresh('steam'))
+      const state = await snapshot(page)
+      expect(
+        state.accounts.find((a) => a.provider === 'steam')?.connected
+      ).toBe(false)
+      expect(state.settings.steamApiKeySaved).toBe(false)
+      expect(state.games).toMatchObject([
+        { provider: 'steam', id: '401000010', installed: true, owned: false }
+      ])
+      expect(state.entries).toMatchObject([
+        {
+          provider: 'steam',
+          gameId: '401000010',
+          installed: true,
+          installPath: install
+        }
+      ])
+      expect(await readFile(manifest, 'utf8')).toBe(acf)
+    })
+
+    await test.step('keep saved installations visible through sync and offline refresh', async () => {
+      const installPath = join(home, 'Saved Fixture')
+      const gameId = 'fixture-saved'
+      const title = 'Saved Fixture'
+      const record = {
+        gameId,
+        title,
+        installPath,
+        installedAt: Date.now(),
+        platforms: ['windows']
+      }
+      await mkdir(installPath)
+      const recordsFile = join(profile, 'astral-games.json')
+      const records = JSON.stringify({ [gameId]: record })
+      await writeFile(recordsFile, records, { flag: 'wx' })
+      await desktop.context().setOffline(false)
+      await expect
+        .poll(async () => {
+          const state = await snapshot(page)
+          return state.offline || state.accounts.some((a) => a.syncing)
+        })
+        .toBe(false)
+
+      for (const offline of [false, true]) {
+        if (offline) {
+          await desktop.context().setOffline(true)
+          await expect
+            .poll(async () => (await snapshot(page)).offline)
+            .toBe(true)
+        }
+        await page.evaluate(async () => {
+          await window.ember!.refresh('astral')
+          await window.ember!.refresh('steam')
+        })
+        await expect(saved).toBeVisible()
+        await expect(steam).toBeVisible()
+        const state = await snapshot(page)
+        expect(state.games).toHaveLength(2)
+        expect(
+          state.entries.find((e) => e.provider === 'astral')
+        ).toMatchObject({
+          gameId,
+          installPath,
+          installed: true
+        })
+        expect(state.errors).toEqual([])
+        expect(state.accounts.filter((a) => a.syncError)).toEqual([])
+        expect(state.running).toEqual([])
+        expect(state.downloads).toEqual([])
+      }
+      const detail = await page.evaluate(
+        (id) => window.ember!.detail('astral', id),
+        gameId
+      )
+      expect(detail).toMatchObject({
+        id: gameId,
+        title,
+        provider: 'astral',
+        installed: true
+      })
+      // A partial write must leave the last good library intact. Retrying
+      // after the file is complete should clear the provider-specific error.
+      const refreshSaved = async () => {
+        await page.evaluate(() => window.ember!.refresh('astral'))
+        const state = await snapshot(page)
+        expect(state.games).toHaveLength(2)
+        await expect(saved).toBeVisible()
+        return state.accounts.find((a) => a.provider === 'astral')?.syncError
+      }
+      await writeFile(recordsFile, '{')
+      expect(await refreshSaved()).toBeTruthy()
+      await writeFile(recordsFile, records)
+      expect(await refreshSaved()).toBeUndefined()
+      expect(await catalog.jsonValue()).toEqual(before)
       expect(errors).toEqual([])
     })
   } finally {

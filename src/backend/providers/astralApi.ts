@@ -55,63 +55,173 @@ export async function astralFetch(
   return res
 }
 
-/** The search action id lives in the client bundle under `searchGames`. */
-async function searchAction(): Promise<string> {
-  if (actionCache.id && Date.now() - actionCache.at < ACTION_TTL)
-    return actionCache.id
-  const page = await (await astralFetch(`${SITE}/search?q=a`)).text()
-  const chunks = [
-    ...new Set(
-      [...page.matchAll(/src="(\/_next\/static\/chunks\/[^"]+\.js)"/g)].map(
-        (match) => match[1]
-      )
-    )
-  ]
-  for (const chunk of chunks) {
-    const js = await astralFetch(SITE + chunk)
-      .then((res) => res.text())
-      .catch(() => '')
-    const found = js.match(
-      /createServerReference\)?\("([a-f0-9]{20,})"[^)]{0,120}?"searchGames"/
-    )
-    if (found) {
-      actionCache = { id: found[1], at: Date.now() }
-      return found[1]
-    }
+const unavailable = 'Could not load the AstralGames catalog. Try again later.'
+
+async function catalogText(response: Response, signal: AbortSignal) {
+  const maxBytes = 4 * 1024 * 1024
+  if (
+    !response.ok ||
+    !response.body ||
+    Number(response.headers.get('content-length')) > maxBytes
+  ) {
+    await response.body?.cancel()
+    throw new Error(unavailable)
   }
-  throw new Error('AstralGames search is unavailable. Try again later.')
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let bytes = 0
+  let text = ''
+  try {
+    for (;;) {
+      signal.throwIfAborted()
+      const { done, value } = await reader.read()
+      if (done) return text + decoder.decode()
+      bytes += value.byteLength
+      if (bytes > maxBytes) throw new Error(unavailable)
+      text += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
 }
 
-/** RSC lines are `<hex>:<json>`; only the JSON rows are useful here. */
-function rscRows(text: string): unknown[] {
+/** The search action id lives in the client bundle under `searchGames`. */
+async function searchAction(
+  page: string,
+  signal: AbortSignal
+): Promise<string> {
+  const paths = new Set<string>()
+  for (const [, path] of page.matchAll(
+    /\bsrc=["'](\/_next\/static\/chunks\/[^"'<>]+?\.js(?:\?[^"'<>]*)?)["']/gi
+  )) {
+    const url = new URL(path, SITE)
+    if (url.origin === SITE && url.pathname.startsWith('/_next/static/chunks/'))
+      paths.add(url.href)
+    if (paths.size >= 48) break
+  }
+  // Avoid waiting for every script in sequence on a slow connection.
+  const chunks = [...paths].reverse()
+  for (let i = 0; i < chunks.length; i += 4) {
+    signal.throwIfAborted()
+    const ids = await Promise.all(
+      chunks.slice(i, i + 4).map(async (url) => {
+        try {
+          const response = await astralFetch(url, {
+            signal,
+            redirect: 'error',
+            credentials: 'omit'
+          })
+          const js = await catalogText(response, signal)
+          return js.match(
+            /createServerReference\)?\(\s*["']([a-f0-9]{20,128})["'][^)]{0,240}?["']searchGames["']/i
+          )?.[1]
+        } catch {
+          return undefined
+        }
+      })
+    )
+    signal.throwIfAborted()
+    const id = ids.find(Boolean)
+    if (id) {
+      actionCache = { id, at: Date.now() }
+      return id
+    }
+  }
+  throw new Error(unavailable)
+}
+
+function artwork(value: unknown) {
+  if (typeof value !== 'string' || value.length > 2048) return
+  try {
+    const url = new URL(value, SITE)
+    if (url.protocol === 'https:' && !url.username && !url.password)
+      return url.href
+  } catch {
+    // Optional artwork should never invalidate a title.
+  }
+  return undefined
+}
+
+function searchGame(input: unknown): AstralGame | undefined {
+  if (!input || typeof input !== 'object') return
+  const row = input as Record<string, unknown>
+  if (
+    typeof row.slug !== 'string' ||
+    !/^[a-z0-9][a-z0-9_-]{0,199}$/i.test(row.slug) ||
+    typeof row.name !== 'string' ||
+    !row.name.trim() ||
+    row.name.length > 512
+  )
+    return
+  const id =
+    typeof row.steam_id === 'number' || typeof row.steam_id === 'string'
+      ? String(row.steam_id)
+      : ''
+  const steamId =
+    /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 0xffffffff ? id : undefined
+  const platforms = Array.isArray(row.platforms)
+    ? row.platforms.filter(
+        (p): p is string => typeof p === 'string' && p.length <= 32
+      )
+    : []
+  const size =
+    typeof row.file_size === 'string' ? parseSize(row.file_size) : undefined
+  return {
+    slug: row.slug,
+    title: row.name.trim(),
+    steamId,
+    containerId: '',
+    platforms: platforms.length ? platforms : ['windows'],
+    sizeBytes: Number.isSafeInteger(size) ? size : undefined,
+    coverUrl: artwork(row.cover_image) || steamArt(steamId, 'library_600x900'),
+    capsuleUrl: artwork(row.header_image) || steamArt(steamId, 'header')
+  }
+}
+
+/** Read the same game rows from JSON, a streamed RSC response, or data
+ * embedded in the initial search page. Never evaluate page scripts. */
+function catalogRows(text: string, limit: number): AstralGame[] | undefined {
   const rows: unknown[] = []
-  for (const line of text.split('\n')) {
-    const match = line.match(/^[0-9a-f]+:(.*)$/i)
-    if (!match) continue
-    const body = match[1]
+  const embedded: string[] = []
+  for (const match of text.matchAll(
+    /self\.__next_f\.push\(\[1,\s*("(?:[^"\\]|\\.)*")\s*\]\)/g
+  )) {
+    try {
+      embedded.push(JSON.parse(match[1]) as string)
+    } catch {
+      // Another frame can still contain a complete result.
+    }
+  }
+  for (const raw of (embedded.length ? embedded.join('') : text).split('\n')) {
+    const body = raw.trim().replace(/^[\da-f]+:\s*/i, '')
     if (!body.startsWith('{') && !body.startsWith('[')) continue
     try {
       rows.push(JSON.parse(body))
     } catch {
-      // A truncated row is not fatal; the payload row is still in the stream.
+      // Ignore incomplete and non-data frames.
     }
   }
-  return rows
-}
-
-interface AstralSearchRow {
-  games?: {
-    id: string
-    name: string
-    slug: string
-    steam_id?: string
-    file_size?: string
-    cover_image?: string
-    header_image?: string
-    platforms?: string[]
-  }[]
-  hasMore?: boolean
-  total?: number
+  const games = new Map<string, AstralGame>()
+  let empty = false
+  // Some pages wrap the list in layout data instead of a top-level object.
+  for (let i = 0; i < rows.length && i < 5000; i++) {
+    const row = rows[i]
+    if (!row || typeof row !== 'object') continue
+    if ('games' in row && Array.isArray(row.games)) {
+      if (!row.games.length) empty = true
+      for (const value of row.games) {
+        const game = searchGame(value)
+        if (game) games.set(game.slug, game)
+        if (games.size >= limit) return [...games.values()]
+      }
+    } else {
+      for (const value of Object.values(row)) {
+        if (rows.length >= 5000) break
+        if (value && typeof value === 'object') rows.push(value)
+      }
+    }
+  }
+  return games.size || empty ? [...games.values()] : undefined
 }
 
 export async function astralSearch(
@@ -119,36 +229,53 @@ export async function astralSearch(
   limit = 24,
   signal?: AbortSignal
 ): Promise<AstralGame[]> {
-  const action = await searchAction()
-  const res = await astralFetch(`${SITE}/search`, {
-    method: 'POST',
-    signal,
-    headers: {
-      'next-action': action,
-      'content-type': 'text/plain;charset=UTF-8',
-      accept: 'text/x-component',
-      origin: SITE,
-      referer: `${SITE}/search`
-    },
-    body: JSON.stringify([query, { limit, sortBy: 'relevance' }])
-  })
-  if (!res.ok) throw new Error(`AstralGames search failed (${res.status})`)
-  const text = await res.text()
-  for (const row of rscRows(text)) {
-    const payload = row as AstralSearchRow
-    if (!Array.isArray(payload?.games)) continue
-    return payload.games.map((game) => ({
-      slug: game.slug,
-      title: game.name,
-      steamId: game.steam_id,
-      containerId: '',
-      platforms: game.platforms ?? ['windows'],
-      sizeBytes: parseSize(game.file_size),
-      coverUrl: game.cover_image,
-      capsuleUrl: game.header_image
-    }))
+  const timeout = AbortSignal.timeout(15_000)
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const options = {
+    signal: deadline,
+    credentials: 'omit',
+    redirect: 'error'
+  } as const
+  const term = query.trim()
+  const count = Math.max(1, Math.min(100, Math.floor(limit)))
+  for (let attempt = 0; attempt < 2; attempt++) {
+    deadline.throwIfAborted()
+    let action =
+      Date.now() - actionCache.at < ACTION_TTL ? actionCache.id : undefined
+    if (!action || !term) {
+      const url = new URL('/search', SITE)
+      // Discovery needs the search page. Keep the user's query in the POST.
+      if (term) url.searchParams.set('q', 'a')
+      const page = await catalogText(
+        await astralFetch(url.href, options),
+        deadline
+      )
+      const initial = catalogRows(page, count)
+      if (initial?.length && !term) return initial
+      action ??= await searchAction(page, deadline)
+    }
+    const response = await astralFetch(SITE + '/search', {
+      ...options,
+      method: 'POST',
+      headers: {
+        'next-action': action,
+        'content-type': 'text/plain;charset=UTF-8',
+        accept: 'text/x-component',
+        origin: SITE,
+        referer: SITE + '/search'
+      },
+      body: JSON.stringify([term, { limit: count, sortBy: 'relevance' }])
+    })
+    if ([404, 410].includes(response.status) && !attempt) {
+      await response.body?.cancel()
+      if (actionCache.id === action) actionCache = { at: 0 }
+      continue
+    }
+    const result = catalogRows(await catalogText(response, deadline), count)
+    if (result && (result.length || term)) return result
+    break
   }
-  throw new Error('AstralGames returned no results. Try another search.')
+  throw new Error(unavailable)
 }
 
 /** `metro-warp`, a full URL, or an exact title all resolve to a slug. */
@@ -171,7 +298,8 @@ export async function astralGame(slug: string): Promise<AstralGame> {
   const match = unescaped.match(
     /"game":\{"id":"([^"]+)","name":"((?:[^"\\]|\\.)*)","steam_id":"?(\d+)"?,"build_id":"?(\d+)"?,"download_link":"([^"]+)"/
   )
-  if (!match) throw new Error(`Could not read the AstralGames page for "${slug}".`)
+  if (!match)
+    throw new Error(`Could not read the AstralGames page for "${slug}".`)
   const platforms =
     unescaped.match(/"platforms":\[([^\]]*)\]/)?.[1]?.replace(/"/g, '') ||
     'windows'
@@ -195,7 +323,9 @@ function steamArt(steamId: string | undefined, file: string) {
 }
 
 /** "50.98 MB" -> bytes. Astral mixes MB/GB with two decimals. */
-export function parseSize(value: string | undefined | null): number | undefined {
+export function parseSize(
+  value: string | undefined | null
+): number | undefined {
   if (!value) return undefined
   const match = String(value).match(/([\d.]+)\s*(B|KB|MB|GB|TB)/i)
   if (!match) return undefined
@@ -214,12 +344,18 @@ export async function astralMirrors(
   containerId: string
 ): Promise<AstralMirror[]> {
   if (!containerId) return []
-  const res = await astralFetch(`${PEARCRYPT}/api/container/${containerId}/mirrors`, {
-    headers: { accept: 'application/json' }
-  })
+  const res = await astralFetch(
+    `${PEARCRYPT}/api/container/${containerId}/mirrors`,
+    {
+      headers: { accept: 'application/json' }
+    }
+  )
   if (!res.ok) throw new Error(`Mirror lookup failed (${res.status})`)
   const body = (await res.json()) as {
-    mirrors?: { name: string; links?: { url: string; alive?: boolean; size?: string }[] }[]
+    mirrors?: {
+      name: string
+      links?: { url: string; alive?: boolean; size?: string }[]
+    }[]
   }
   return (body.mirrors ?? []).flatMap((mirror) =>
     (mirror.links ?? []).map((link) => ({
@@ -274,7 +410,10 @@ export function astralSummary(game: AstralGame): GameSummary {
     title: game.title,
     coverUrl: game.coverUrl,
     capsuleUrl: game.capsuleUrl,
-    tags: ['AstralGames', ...(game.platforms.includes('linux') ? ['Linux'] : [])],
+    tags: [
+      'AstralGames',
+      ...(game.platforms.includes('linux') ? ['Linux'] : [])
+    ],
     owned: true,
     installed: false,
     sizeBytes: game.sizeBytes

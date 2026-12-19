@@ -8,7 +8,9 @@ A desktop launcher, storefront and game library for Linux x86-64 and Windows 10/
 - On Linux, put the x64 AppImage in a writable directory you own. Name it `Ember.AppImage` so updates replace it in place. Run `chmod +x Ember.AppImage` and then `./Ember.AppImage`. For manual updates, use the [Linux tar archive](FORK.md#linux).
 - Select **Get started**. Account connection and folder scans are optional. You can revisit them in **Settings**, under **Integrations** and **Storage**.
 - **Add game** opens a local file picker. Removing a local title from the library leaves its files in place. Official store uninstalls use the store manager.
-- Steam uses OpenID for identity. To import remote ownership, add your own Web API key in **Settings**, under **Integrations**. Your profile and game details must be public. Installed Steam games open through the Steam client.
+- Ember detects installed Steam games without a key or sign-in. For an extra library, select its root, `steamapps` or `steamapps/common` when scanning. Steam handles launching.
+- To import owned games from Steam, connect your account and enter your Web API key in **Settings → Integrations**. Make your profile and game details public. Sync errors appear on the Steam account card. Your last successful import stays available.
+- AstralGames reads installed titles and details from disk, including offline. The store lists new titles separately. Use **Search store** for titles beyond the first page, or **Retry** if the catalog could not refresh.
 
 ## Identify local games
 

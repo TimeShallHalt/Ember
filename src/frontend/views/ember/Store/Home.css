@@ -16,6 +16,8 @@
 .emb-store__header,
 .emb-store__header h2,
 .emb-store__header a,
+.emb-store__catalog,
+.emb-store__notice,
 .emb-store__connect-buttons,
 .emb-store__tile,
 .emb-store__browse,
@@ -24,8 +26,22 @@
   align-items: center;
   gap: var(--space-3);
 }
-.emb-store__header {
+.emb-store__header,
+.emb-store__notice {
   justify-content: space-between;
+}
+.emb-store__catalog {
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+.emb-store__catalog h2 {
+  margin: 0 auto 0 0;
+}
+.emb-store__notice {
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
 }
 .emb-store__header h2 {
   margin: 0;

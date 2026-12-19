@@ -60,7 +60,11 @@ export interface EmberState {
   download: (id: string, action: DownloadAction) => Promise<void>
   detail: (game: Pick<GameSummary, 'provider' | 'id'>) => Promise<GameDetail>
   prefetch: (game: GameSummary) => void
-  search: (query: string, signal?: AbortSignal) => Promise<GameSummary[]>
+  search: (
+    query: string,
+    signal?: AbortSignal,
+    provider?: ProviderId
+  ) => Promise<GameSummary[]>
   toggleFavorite: (game: GameSummary) => void
   wishlisted: (game: GameSummary) => boolean
   toggleWishlist: (game: GameSummary) => void

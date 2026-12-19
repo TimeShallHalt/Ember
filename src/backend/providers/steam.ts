@@ -8,6 +8,7 @@ import type {
 } from 'common/types/ember'
 import type { Provider } from './types'
 import { signInToSteam } from './steamAuth'
+import { SteamSyncError } from './steamErrors'
 import { isAppId, scanSteamGames, type SteamInstall } from './steamLibrary'
 import { steamDetail } from './steamMetadata'
 import {
@@ -26,29 +27,64 @@ export {
 export { hasSteamKey, saveSteamKey } from './steamStorage'
 
 const profileFile = 'account.json'
+const optionalCount = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(0xffffffff)
+  .optional()
+  .catch(undefined)
 const ownedGame = z.object({
   appid: z.number().int().positive().max(0xffffffff),
-  name: z.string().optional(),
-  playtime_forever: z.number().nonnegative().optional(),
-  rtime_last_played: z.number().nonnegative().optional()
+  name: z.string().trim().min(1).optional().catch(undefined),
+  playtime_forever: optionalCount,
+  rtime_last_played: optionalCount
 })
 type OwnedGame = z.infer<typeof ownedGame>
+
+function readGames(rows: unknown[]): OwnedGame[] {
+  const games = new Map<number, OwnedGame>()
+  for (const row of rows) {
+    const parsed = ownedGame.safeParse(row)
+    if (parsed.success) games.set(parsed.data.appid, parsed.data)
+  }
+  return [...games.values()]
+}
+
 const profileSchema = z.object({
   steamId: z.string().regex(/^\d{17}$/),
-  lastSync: z.number().optional(),
-  games: z.array(ownedGame)
+  lastSync: z.number().nonnegative().optional().catch(undefined),
+  games: z.array(z.unknown()).transform(readGames)
 })
 type Profile = z.infer<typeof profileSchema>
 const apiResponse = z.object({
   response: z.object({
     game_count: z.number().int().nonnegative().optional(),
-    games: z.array(ownedGame).optional()
+    games: z.array(z.unknown()).optional()
   })
 })
 
 async function loadProfile(): Promise<Profile | undefined> {
   const saved = profileSchema.safeParse(await readData(profileFile))
   return saved.success ? saved.data : undefined
+}
+
+function parseLibrary(data: unknown): OwnedGame[] {
+  const parsed = apiResponse.safeParse(data)
+  if (!parsed.success) throw new SteamSyncError('malformed')
+  const { games, game_count: count } = parsed.data.response
+  if (!games && count === undefined) throw new SteamSyncError('private')
+
+  // The app ID establishes ownership. Discard malformed optional metadata
+  // without letting an incomplete list replace a previously verified cache.
+  const rows = games ?? []
+  const complete = readGames(rows)
+  if (
+    complete.length !== (count ?? rows.length) ||
+    (!complete.length && (count !== 0 || rows.length > 0))
+  )
+    throw new SteamSyncError('malformed')
+  return complete
 }
 
 async function ownedGames(steamId: string, key: string) {
@@ -60,20 +96,36 @@ async function ownedGames(steamId: string, key: string) {
     include_appinfo: '1',
     include_played_free_games: '1'
   }).toString()
-  const result = await fetch(url, {
-    headers: { 'x-webapi-key': key },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10000)
-  })
-  if (!result.ok)
-    throw new Error('Steam library sync failed. Check your Web API key.')
-  const { response } = apiResponse.parse(await result.json())
-  if (!response.games && response.game_count !== 0) {
-    throw new Error(
-      'Set your Steam profile and game details to public to sync your library.'
-    )
+  const signal = AbortSignal.timeout(10000)
+  try {
+    const result = await fetch(url, {
+      headers: { 'x-webapi-key': key },
+      redirect: 'error',
+      credentials: 'omit',
+      signal
+    })
+    if (!result.ok) {
+      void result.body?.cancel().catch(() => undefined)
+      if (result.status === 401 || result.status === 403)
+        throw new SteamSyncError('key')
+      if (result.status === 429) throw new SteamSyncError('rate')
+      if (result.status === 408 || result.status === 504)
+        throw new SteamSyncError('timeout')
+      throw new SteamSyncError('unavailable')
+    }
+    return parseLibrary(await result.json())
+  } catch (error) {
+    if (error instanceof SteamSyncError) throw error
+    // Fetch errors can come from a different JavaScript realm.
+    const name =
+      error && typeof error === 'object' && 'name' in error
+        ? error.name
+        : undefined
+    if (signal.aborted || name === 'TimeoutError' || name === 'AbortError')
+      throw new SteamSyncError('timeout')
+    if (name === 'SyntaxError') throw new SteamSyncError('malformed')
+    throw new SteamSyncError('offline')
   }
-  return response.games ?? []
 }
 
 function mergeLibrary(owned: OwnedGame[], local: SteamInstall[]) {
@@ -131,6 +183,7 @@ export function createSteamProvider(): Provider {
   const capabilities = new Set<Capability>(['library', 'launch', 'search'])
   let index: ReturnType<typeof mergeLibrary> | undefined
   let generation = 0
+  let latestSync = 0
   let mutation = Promise.resolve()
   function serialize(job: () => Promise<void>) {
     const pending = mutation.then(job)
@@ -152,27 +205,45 @@ export function createSteamProvider(): Provider {
 
   async function library(sync: boolean) {
     const active = generation
+    const request = sync ? ++latestSync : latestSync
+    const previous = index
+    const current = () => active === generation && request === latestSync
+    // In particular, a read started during disconnect must wait for deletion.
+    await mutation
     const [profile, local] = await Promise.all([
       loadProfile(),
       scanSteamGames()
     ])
-    const key = profile && sync ? await readSteamKey() : undefined
-    if (profile && key && active === generation) {
+    let games = profile?.games ?? []
+    if (profile && sync && current()) {
       try {
-        profile.games = await ownedGames(profile.steamId, key)
-        profile.lastSync = Date.now()
-        await serialize(() =>
-          active === generation
-            ? saveData(profileFile, profile)
-            : Promise.resolve()
-        )
+        const key = await readSteamKey()
+        if (key && current()) {
+          const fresh = await ownedGames(profile.steamId, key)
+          await serialize(async () => {
+            if (!current()) return
+            await saveData(profileFile, {
+              steamId: profile.steamId,
+              games: fresh,
+              lastSync: Date.now()
+            })
+          })
+          if (current()) games = fresh
+        }
       } catch (error) {
-        if (!profile.lastSync) throw error
+        if (current()) {
+          index = mergeLibrary(profile.games, local)
+          throw error instanceof SteamSyncError
+            ? error
+            : new SteamSyncError('storage')
+        }
       }
     }
     // A completed request from a previous login must not repopulate an account.
     if (active !== generation) return mergeLibrary([], local)
-    index = mergeLibrary(profile?.games || [], local)
+    if (!current() || (!sync && previous !== index))
+      return index ?? mergeLibrary(games, local)
+    index = mergeLibrary(games, local)
     return index
   }
   const cached = () => index || library(false)
@@ -185,9 +256,11 @@ export function createSteamProvider(): Provider {
       const active = ++generation
       const steamId = await signInToSteam()
       await serialize(async () => {
-        if (active !== generation) throw new Error('Steam sign-in cancelled.')
         const profile = await loadProfile()
+        if (active !== generation) throw new Error('Steam sign-in cancelled.')
         if (profile?.steamId !== steamId) {
+          // Invalidate any sync that began while the sign-in window was open.
+          generation++
           if (profile) await saveSteamKey('')
           await saveData(profileFile, { steamId, games: [] })
           index = undefined

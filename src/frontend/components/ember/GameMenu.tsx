@@ -17,6 +17,7 @@ import {
   Trash2
 } from 'lucide-react'
 import type { GameSummary } from 'common/types/ember'
+import { isLibraryGame } from 'frontend/shell/engine'
 import { gamePath, useEmber } from 'frontend/shell/useEmber'
 import { Button, type ButtonSize } from './Controls'
 import { ContextMenu, Modal, type MenuItem } from './Overlays'
@@ -189,7 +190,7 @@ function GameActions({
   else if (state === 'error')
     items.push({ label: 'Retry', icon: <RotateCw />, onClick: primary })
 
-  if (game.owned || game.installed) {
+  if (isLibraryGame(game)) {
     items.push({
       label: app.entry(game)?.favorite
         ? 'Remove from favourites'

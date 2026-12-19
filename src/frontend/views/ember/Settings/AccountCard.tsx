@@ -6,6 +6,7 @@ import {
   RefreshCw,
   Trash2
 } from 'lucide-react'
+import { steamSignInMessage, steamSignInMessages } from 'common/steamSignIn'
 import type { Account, Capability, ProviderId } from 'common/types/ember'
 import {
   Button,
@@ -27,7 +28,8 @@ const badges: Partial<Record<Capability, string>> = {
 }
 
 const summaries: Partial<Record<ProviderId, string>> = {
-  steam: 'Import your library and launch through Steam.',
+  steam:
+    'Installed games work without signing in. Syncing owned games requires a Web API key.',
   epic: 'Find and install your Epic games.',
   gog: 'Bring your GOG collection to Ember.',
   amazon: 'Play games claimed with Prime.',
@@ -38,31 +40,46 @@ const summaries: Partial<Record<ProviderId, string>> = {
 
 const priority = Object.keys(summaries)
 
-function SteamKey() {
+function SteamKey({
+  connected,
+  locked,
+  saving,
+  onSaving
+}: {
+  connected: boolean
+  locked: boolean
+  saving: boolean
+  onSaving: (saving: boolean) => void
+}) {
   const { settings, updateSettings, native, offline, toast } = useEmber()
   const [key, setKey] = useState('')
-  const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const input = useRef<HTMLInputElement>(null)
   const saved = settings.steamApiKeySaved
 
   async function save(value: string) {
+    if (locked) return
     setError('')
-    setPending(true)
+    onSaving(true)
     try {
       await updateSettings({ steamApiKey: value })
       setKey('')
     } catch {
       setError('Could not update your key. Try again.')
     } finally {
-      setPending(false)
+      onSaving(false)
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) input.current?.focus()
+      })
     }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (pending || !key.trim()) return
+    if (locked || !key.trim()) return
     if (!/^[a-f0-9]{32}$/i.test(key.trim())) {
-      setError('Enter the 32 characters from your Steam Web API key.')
+      setError('Enter all 32 characters of your key using 0–9 and A–F.')
+      input.current?.focus()
       return
     }
     void save(key.trim())
@@ -83,7 +100,12 @@ function SteamKey() {
       stacked
       description={
         <>
-          Use a public Steam profile to import your owned games.{' '}
+          <span id="pref-key-help" role="status">
+            {saved ? 'Key set.' : 'Installed games work without a key.'}{' '}
+            {!connected && 'Connect Steam to import your library. '}
+            Syncing owned games requires a Web API key, a public Steam profile
+            and public game details.
+          </span>{' '}
           <button
             type="button"
             className="pref-link"
@@ -97,20 +119,21 @@ function SteamKey() {
     >
       <form className="pref-key" onSubmit={submit} autoComplete="off">
         <input
+          ref={input}
           type="password"
           autoComplete="new-password"
           spellCheck={false}
           placeholder={
-            saved
-              ? 'Key set. Enter another key to replace it.'
-              : 'Enter your Web API key'
+            saved ? 'Enter a replacement key' : 'Enter your Web API key'
           }
           value={key}
           aria-label="Steam Web API key"
           aria-invalid={!!error}
-          aria-describedby={error ? 'pref-key-error' : undefined}
+          aria-describedby={
+            error ? 'pref-key-error pref-key-help' : 'pref-key-help'
+          }
           maxLength={128}
-          disabled={pending}
+          readOnly={saving}
           onChange={(event) => {
             setError('')
             setKey(event.target.value)
@@ -119,9 +142,9 @@ function SteamKey() {
         <Button
           type="submit"
           variant="secondary"
-          disabled={pending || !key.trim()}
+          disabled={locked || !key.trim()}
         >
-          {pending ? 'Saving…' : 'Save key'}
+          {saving ? 'Saving…' : 'Save key'}
         </Button>
         {saved && (
           <Button
@@ -129,7 +152,7 @@ function SteamKey() {
             aria-label="Remove saved Steam Web API key"
             title="Remove saved key"
             onClick={() => save('')}
-            disabled={pending}
+            disabled={locked}
           >
             <Trash2 size={16} aria-hidden="true" />
           </Button>
@@ -157,15 +180,20 @@ export function AccountCard({
   disabled,
   onBusy
 }: AccountCardProps) {
-  const { offline, providerName, connect, refresh, disconnect } = useEmber()
+  const { offline, providerName, connect, refresh, disconnect, settings } =
+    useEmber()
   const [pending, setPending] = useState<'connect' | 'sync' | 'disconnect'>()
+  const [savingKey, setSavingKey] = useState(false)
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const card = useRef<HTMLElement>(null)
   const { provider, connected, displayName, lastSync, capabilities } = account
   const name = account.providerName ?? providerName(provider)
   const canDisconnect = account.disconnectable !== false
-  const locked = disabled || !!pending || account.syncing
+  const locked = !!(disabled || pending || account.syncing || savingKey)
+  const needsKey = provider === 'steam' && !settings.steamApiKeySaved
+  const message = error || account.syncError
+  const cancelled = message === steamSignInMessages.cancelled
   const syncTime = lastSync && Number.isFinite(lastSync) && new Date(lastSync)
   async function run(action: 'connect' | 'sync' | 'disconnect') {
     if (locked) return
@@ -176,10 +204,11 @@ export function AccountCard({
     onBusy?.(true)
     try {
       await { connect, sync: refresh, disconnect }[action](provider)
-    } catch {
+    } catch (reason) {
       setError(
         action === 'connect'
-          ? "Couldn't connect. Try again, or check the account settings."
+          ? (provider === 'steam' && steamSignInMessage(reason)) ||
+              "Couldn't connect. Try again, or check the account settings."
           : action === 'sync'
             ? 'Could not sync this account. Try again.'
             : 'Could not disconnect this account. Try again.'
@@ -208,7 +237,7 @@ export function AccountCard({
         compact ? 'pref-account pref-account--compact' : 'pref-account'
       }
       aria-label={name}
-      aria-busy={!!pending}
+      aria-busy={!!pending || savingKey}
     >
       <div className="pref-account-main">
         <span className="pref-store-mark">
@@ -228,6 +257,12 @@ export function AccountCard({
                 : 'Not connected'}
             </div>
           )}
+          {compact && connected && needsKey && (
+            <div className="pref-description">
+              Add a Web API key in Settings under Integrations to sync owned
+              games.
+            </div>
+          )}
         </div>
         {connected ? (
           compact ? (
@@ -238,6 +273,7 @@ export function AccountCard({
                 variant="secondary"
                 size="sm"
                 disabled={locked || offline}
+                aria-describedby={needsKey ? 'pref-steam-scan' : undefined}
                 onClick={() => run('sync')}
               >
                 <RefreshCw size={14} aria-hidden="true" />
@@ -268,9 +304,12 @@ export function AccountCard({
           </Button>
         )}
       </div>
-      {error && (
-        <div className="pref-error" role="alert">
-          {error}
+      {message && (
+        <div
+          className={cancelled ? 'pref-description' : 'pref-error'}
+          role={cancelled ? 'status' : 'alert'}
+        >
+          {message}
         </div>
       )}
       {!compact && (
@@ -280,7 +319,12 @@ export function AccountCard({
               (cap) => badges[cap] && <span key={cap}>{badges[cap]}</span>
             )}
           </div>
-          {connected && (
+          {connected && needsKey && (
+            <span id="pref-steam-scan">
+              Sync now checks installed games only.
+            </span>
+          )}
+          {connected && !needsKey && (
             <span>
               {syncTime ? (
                 <time dateTime={syncTime.toISOString()}>
@@ -297,7 +341,14 @@ export function AccountCard({
           )}
         </div>
       )}
-      {!compact && provider === 'steam' && <SteamKey />}
+      {!compact && provider === 'steam' && (
+        <SteamKey
+          connected={connected}
+          locked={locked}
+          saving={savingKey}
+          onSaving={setSavingKey}
+        />
+      )}
       <Modal
         open={confirm && canDisconnect}
         title={`Disconnect ${name}?`}

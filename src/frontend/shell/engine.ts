@@ -56,6 +56,12 @@ export const emptyPreferences: Preferences = {
 type GameRef = { provider: ProviderId; gameId: string }
 const key = ({ provider, gameId }: GameRef) => provider + ':' + gameId
 
+// Astral grants install access to its catalog. Only installed games belong
+// to the user's library. Other stores can also report uninstalled purchases.
+export function isLibraryGame(game: GameSummary) {
+  return game.installed || (game.owned && game.provider !== 'astral')
+}
+
 export function resolveInstallState(
   game: GameSummary,
   account: Account | undefined,
@@ -105,7 +111,7 @@ export function indexLibrary(snapshot: EmberSnapshot, prefs: Preferences) {
   }
   for (const game of games) {
     const id = gameKey(game)
-    if (!byId.has(id) && (game.owned || game.installed))
+    if (!byId.has(id) && isLibraryGame(game))
       byId.set(id, {
         gameId: game.id,
         provider: game.provider,

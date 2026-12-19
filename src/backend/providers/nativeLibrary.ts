@@ -5,6 +5,7 @@ import { type BrowserWindow, dialog, shell } from 'electron'
 import type { LibraryEntry } from 'common/types/ember'
 import { addLocalGame } from './official'
 import { rememberSteamFolder, scanSteamGames } from './steam'
+import { steamLibraryRoot } from './steamLibrary'
 import {
   inDirectory,
   pathIsLocal,
@@ -135,16 +136,21 @@ export async function scanLibrary(
     const actual = await realpath(root).catch(() => undefined)
     result[root] = 0
     if (!actual || !pathIsLocal(actual)) continue
-    if (
-      await stat(join(actual, 'steamapps')).then(
-        (s) => s.isDirectory(),
-        () => false
-      )
-    ) {
+    const library = steamLibraryRoot(actual)
+    const apps = await lstat(join(library, 'steamapps')).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return
+        throw new Error(
+          'Could not read this games folder. Check its permissions.'
+        )
+      }
+    )
+    if (apps?.isDirectory() || apps?.isSymbolicLink()) {
       await rememberSteamFolder(actual)
-      result[root] = (await scanSteamGames([actual])).length
+      result[root] = (await scanSteamGames([library])).length
       continue
     }
+    if (steamManaged(root) || steamManaged(actual)) continue
     const paths = await discoverGames(actual, installed)
     result[root] =
       paths.length +

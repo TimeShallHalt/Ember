@@ -10,6 +10,7 @@
  * Everything else — direct URLs, extraction, installed records — runs here.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { copyFileSync, createWriteStream, existsSync, mkdirSync } from 'node:fs'
 import {
   mkdir,
@@ -23,6 +24,7 @@ import {
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { app } from 'electron'
+import { z } from 'zod'
 import type {
   Account,
   Capability,
@@ -47,7 +49,11 @@ import {
   unregisterAstralControl,
   updateAstralTask
 } from './astralTasks'
-import { gameId as validGameId, inDirectory, pathIsLocal } from './nativeValidation'
+import {
+  gameId as validGameId,
+  inDirectory,
+  pathIsLocal
+} from './nativeValidation'
 import type { InstallEvent, InstallOptions, Provider } from './types'
 
 const PROGRESS_MS = 200
@@ -66,39 +72,124 @@ function helperDir() {
   return join(appData(), 'webview')
 }
 
-interface AstralRecord {
-  gameId: string
-  title: string
-  installPath: string
-  executable?: string
-  sizeBytes?: number
-  installedAt: number
-  steamId?: string
-  coverUrl?: string
-  capsuleUrl?: string
-  platforms?: string[]
-}
+const image = z
+  .string()
+  .max(2048)
+  .url()
+  .refine((url) => url.startsWith('https://'))
+  .optional()
+  .catch(undefined)
+const localPath = z
+  .string()
+  .refine(pathIsLocal)
+  .refine((path) => !/(?:^|[\\/])\.{1,2}(?:[\\/]|$)/.test(path))
+const integer = z.number().int().nonnegative().safe()
+const savedGame = z.object({
+  gameId: validGameId,
+  title: z.string().trim().min(1),
+  installPath: localPath.refine((path) => dirname(path) !== path),
+  executable: localPath.optional().catch(undefined),
+  installedAt: integer,
+  sizeBytes: integer.optional().catch(undefined),
+  steamId: z
+    .string()
+    .regex(/^[1-9]\d{0,9}$/)
+    .optional()
+    .catch(undefined),
+  coverUrl: image,
+  capsuleUrl: image,
+  platforms: z.array(z.string()).optional().catch(undefined)
+})
+type AstralRecord = z.infer<typeof savedGame>
 
 interface DownloadHooks {
   onLog(line: string): void
   onProgress(done: number, total: number): void
 }
 
-let records: Record<string, AstralRecord> | undefined
+type Records = Record<string, AstralRecord>
+let records: Records | undefined
+let pending = Promise.resolve()
 const details = new Map<string, AstralGame>()
 const lastSample = new Map<string, { at: number; done: number }>()
 
-async function loadRecords(): Promise<Record<string, AstralRecord>> {
-  if (records) return records
-  let loaded: Record<string, AstralRecord> = {}
+// Serialize reloads and the final record update of each install or removal.
+// Downloads run independently, and each edit starts from the latest snapshot.
+function serial<T>(operation: () => Promise<T>) {
+  const result = pending.then(operation)
+  pending = result.then(
+    () => undefined,
+    () => undefined
+  )
+  return result
+}
+
+async function readRecords(): Promise<Records> {
+  const hasInstalls = records && Object.keys(records).length > 0
+  let raw: unknown
   try {
-    const raw = JSON.parse(await readFile(recordFile(), 'utf8')) as unknown
-    if (raw && typeof raw === 'object') loaded = raw as Record<string, AstralRecord>
-  } catch {
-    // No installs yet.
+    raw = JSON.parse(await readFile(recordFile(), 'utf8'))
+  } catch (error) {
+    // Do not cache a damaged or unreadable file as a fresh empty library.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || hasInstalls)
+      throw new Error('Could not read saved AstralGames installations.')
+    raw = {}
   }
-  records = loaded
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new Error('Invalid AstralGames installation list.')
+  const loaded = Object.create(null) as Records
+  for (const [id, value] of Object.entries(raw)) {
+    const parsed = savedGame.safeParse(value)
+    if (!parsed.success || parsed.data.gameId !== id) continue
+    const record = parsed.data
+    if (
+      record.executable &&
+      !inDirectory(record.installPath, record.executable)
+    )
+      record.executable = undefined
+    loaded[id] = record
+  }
+  if (hasInstalls && Object.keys(raw).length && !Object.keys(loaded).length)
+    throw new Error('Invalid AstralGames installation list.')
   return loaded
+}
+
+function loadRecords(refresh = false) {
+  return serial(async () => {
+    if (refresh || !records) {
+      try {
+        records = await readRecords()
+      } catch (error) {
+        // A broken file on first launch must not take down the store. An
+        // explicit sync reports the failure, and edits still require a
+        // successful disk read so they cannot overwrite the damaged file.
+        if (refresh || records) throw error
+        records = Object.create(null) as Records
+      }
+    }
+    return records
+  })
+}
+
+function editRecords(edit: (next: Records) => void | Promise<void>) {
+  return serial(async () => {
+    const next = await readRecords()
+    await edit(next)
+    const file = recordFile()
+    await mkdir(dirname(file), { recursive: true })
+    const tmp = file + '.' + randomUUID() + '.tmp'
+    try {
+      await writeFile(tmp, JSON.stringify(next, null, 2), {
+        flag: 'wx',
+        mode: 0o600
+      })
+      await rename(tmp, file)
+      records = next
+    } catch (error) {
+      await rm(tmp, { force: true }).catch(() => undefined)
+      throw error
+    }
+  })
 }
 
 async function resolveGame(id: string): Promise<AstralGame> {
@@ -109,15 +200,6 @@ async function resolveGame(id: string): Promise<AstralGame> {
   const game = await astralGame(id)
   details.set(id, game)
   return game
-}
-
-async function saveRecords(next: Record<string, AstralRecord>) {
-  records = next
-  const file = recordFile()
-  await mkdir(dirname(file), { recursive: true })
-  const tmp = file + '.tmp'
-  await writeFile(tmp, JSON.stringify(next, null, 2), 'utf8')
-  await rename(tmp, file)
 }
 
 function entryFor(record: AstralRecord): LibraryEntry {
@@ -157,6 +239,28 @@ function summaryFor(game: AstralGame, installed: boolean): GameSummary {
   }
 }
 
+function installedGame(record: AstralRecord): AstralGame {
+  return {
+    slug: record.gameId,
+    title: record.title,
+    steamId: record.steamId,
+    containerId: '',
+    platforms: record.platforms ?? ['windows'],
+    sizeBytes: record.sizeBytes,
+    coverUrl: record.coverUrl,
+    capsuleUrl: record.capsuleUrl
+  }
+}
+
+// Sync and cold start use the same records. A missing or unavailable store
+// listing must never make an installed game disappear.
+async function installedLibrary() {
+  const saved = await loadRecords()
+  return Object.values(saved).map((record) =>
+    summaryFor(installedGame(record), true)
+  )
+}
+
 // ---------- WebView2 helper ----------
 
 /**
@@ -176,14 +280,7 @@ function helperPath(): string | undefined {
       join(appPath, 'build', 'bin', 'x64', 'win32', 'ember-webview.exe')
     ),
     // Development runs use the copy prepared from tools/ember-webview.
-    join(
-      appPath,
-      'public',
-      'bin',
-      'x64',
-      'win32',
-      'ember-webview.exe'
-    ),
+    join(appPath, 'public', 'bin', 'x64', 'win32', 'ember-webview.exe'),
     join(
       appPath,
       'tools',
@@ -305,7 +402,9 @@ function runHelper(
           }
         } else if (msg.type === 'closed') {
           finish(
-            new Error('The verification window closed before the download finished.')
+            new Error(
+              'The verification window closed before the download finished.'
+            )
           )
         } else if (msg.type === 'error') {
           finish(
@@ -427,7 +526,9 @@ function runCommand(cmd: string, args: string[]): Promise<CommandResult> {
       tail = (tail + chunk.toString('utf8')).slice(-2000)
     })
     child.on('error', () => resolve({ code: null, missing: true, tail: '' }))
-    child.on('exit', (code) => resolve({ code, missing: false, tail: tail.trim() }))
+    child.on('exit', (code) =>
+      resolve({ code, missing: false, tail: tail.trim() })
+    )
   })
 }
 
@@ -565,62 +666,57 @@ export function createAstralProvider(): Provider {
       // The storefront is public; there is nothing to disconnect.
       return Promise.resolve()
     },
-    sync() {
-      // Installed records are local; nothing remote to pull.
-      return Promise.resolve()
+    async sync() {
+      await loadRecords(true)
     },
 
-    async listLibrary() {
-      const saved = await loadRecords()
-      const games: GameSummary[] = []
-      for (const record of Object.values(saved)) {
-        const game = await resolveGame(record.gameId).catch(() => undefined)
-        if (game) games.push(summaryFor(game, true))
-      }
-      return games
-    },
-    async listCachedLibrary() {
-      const saved = await loadRecords()
-      return Object.values(saved).map((record) => {
-        const game = details.get(record.gameId)
-        return game
-          ? summaryFor(game, true)
-          : summaryFor(
-              {
-                slug: record.gameId,
-                title: record.title,
-                steamId: record.steamId,
-                containerId: '',
-                platforms: record.platforms ?? ['windows'],
-                sizeBytes: record.sizeBytes,
-                coverUrl: record.coverUrl,
-                capsuleUrl: record.capsuleUrl
-              },
-              true
-            )
-      })
-    },
+    listLibrary: installedLibrary,
+    listCachedLibrary: installedLibrary,
     async listEntries() {
       const saved = await loadRecords()
       return Object.values(saved).map(entryFor)
     },
 
     async search(query, page = 1, signal) {
-      const term = query.trim()
-      if (!term || page > 1) return []
-      const found = await astralSearch(term, 24, signal)
+      if (page !== 1) return []
+      signal?.throwIfAborted()
+      const found = await astralSearch(query.trim(), 24, signal)
+      signal?.throwIfAborted()
       const saved = await loadRecords()
-      return found.map((game) => {
-        details.set(game.slug, game)
-        return summaryFor(game, Boolean(saved[game.slug]?.installPath))
-      })
+      signal?.throwIfAborted()
+      const results = new Map<string, GameSummary>()
+      for (const game of found) {
+        if (
+          !game ||
+          !validGameId.safeParse(game.slug).success ||
+          !game.slug.trim() ||
+          results.has(game.slug) ||
+          typeof game.title !== 'string' ||
+          !game.title.trim() ||
+          !Array.isArray(game.platforms)
+        )
+          continue
+        const record = saved[game.slug]
+        const cached = details.get(game.slug)
+        if (!cached?.containerId) details.set(game.slug, game)
+        const display = record
+          ? installedGame(record)
+          : cached?.containerId
+            ? cached
+            : game
+        results.set(game.slug, summaryFor(display, !!record))
+      }
+      return [...results.values()]
     },
 
     async getDetail(gameId) {
-      const game = await resolveGame(gameId)
       const saved = await loadRecords()
+      const record = saved[gameId]
+      const game = record
+        ? installedGame(record)
+        : (details.get(gameId) ?? (await resolveGame(gameId)))
       const detail: GameDetail = {
-        ...summaryFor(game, Boolean(saved[gameId]?.installPath)),
+        ...summaryFor(game, !!record),
         description: `${game.title} — distributed through AstralGames.${
           game.steamId ? ` Steam app ${game.steamId}.` : ''
         }`,
@@ -656,16 +752,17 @@ export function createAstralProvider(): Provider {
       }
     },
 
-    async uninstall(gameId) {
-      const saved = await loadRecords()
-      const record = saved[gameId]
-      if (!record) throw new Error('This game is not installed.')
-      if (!pathIsLocal(record.installPath))
-        throw new Error('Refusing to remove a folder outside the game library.')
-      await rm(record.installPath, { recursive: true, force: true })
-      const next = { ...saved }
-      delete next[gameId]
-      await saveRecords(next)
+    uninstall(gameId) {
+      const expected = records?.[gameId]
+      return editRecords(async (next) => {
+        const record = next[gameId]
+        if (!record) throw new Error('This game is not installed.')
+        // A refresh must not redirect an already requested removal.
+        if (expected && expected.installPath !== record.installPath)
+          throw new Error('The installation changed. Refresh your library.')
+        await rm(record.installPath, { recursive: true, force: true })
+        delete next[gameId]
+      })
     },
 
     async launch(gameId, args = []) {
@@ -713,7 +810,9 @@ async function* installAstral(
       bytesTotal: total,
       speedBps: speed,
       etaSeconds:
-        speed > 0 && total > done ? Math.round((total - done) / speed) : undefined
+        speed > 0 && total > done
+          ? Math.round((total - done) / speed)
+          : undefined
     })
   }
 
@@ -723,7 +822,11 @@ async function* installAstral(
   if (!mirror) {
     beginAstralTask(gameId, game.sizeBytes ?? 0)
     const message = 'No download mirror is available for this game.'
-    updateAstralTask(gameId, { state: 'error', error: message, logLine: message })
+    updateAstralTask(gameId, {
+      state: 'error',
+      error: message,
+      logLine: message
+    })
     yield { type: 'error', message, retryable: true }
     return
   }
@@ -732,7 +835,9 @@ async function* installAstral(
 
   // Mocha share pages know the real archive name; use it for the temp file.
   const token = mochaToken(mirror.url)
-  const share = token ? await mochaShare(token).catch(() => undefined) : undefined
+  const share = token
+    ? await mochaShare(token).catch(() => undefined)
+    : undefined
   const archiveName = sanitizeName(
     share?.originalName ?? `${game.slug}-${game.buildId ?? 'download'}.zip`
   )
@@ -859,7 +964,10 @@ async function* installAstral(
         )
       } catch (error) {
         if (cancelled || (error as Error).name === 'AbortError') {
-          updateAstralTask(gameId, { state: 'cancelled', finishedAt: Date.now() })
+          updateAstralTask(gameId, {
+            state: 'cancelled',
+            finishedAt: Date.now()
+          })
           yield* flushLogs()
           yield { type: 'phase', phase: 'cancelled' }
           return
@@ -888,7 +996,6 @@ async function* installAstral(
 
     const root = await collapseSingleFolder(installDir)
     const executableName = await findExecutable(root, game.title)
-    const saved = await loadRecords()
     const record: AstralRecord = {
       gameId,
       title: game.title,
@@ -901,7 +1008,9 @@ async function* installAstral(
       capsuleUrl: game.capsuleUrl,
       platforms: game.platforms
     }
-    await saveRecords({ ...saved, [gameId]: record })
+    await editRecords((next) => {
+      next[gameId] = record
+    })
     await rm(archivePath, { force: true }).catch(() => undefined)
 
     updateAstralTask(gameId, {

@@ -366,7 +366,8 @@ export function createDemo(
       notify()
     },
     localSource: () => Promise.resolve(),
-    async search(query) {
+    async search(query, provider) {
+      if (provider !== undefined) return get(provider).search(query)
       return (
         await Promise.all([...providers.values()].map((p) => p.search(query)))
       ).flat()

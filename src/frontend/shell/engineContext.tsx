@@ -221,9 +221,9 @@ export function EmberProvider({
       prefetch: (game) => {
         void detail(game).catch(() => undefined)
       },
-      search: async (query, signal) => {
+      search: async (query, signal, provider) => {
         signal?.throwIfAborted()
-        const result = await bridge.search(query)
+        const result = await bridge.search(query, provider)
         signal?.throwIfAborted()
         return result
       },
@@ -236,6 +236,11 @@ export function EmberProvider({
         try {
           await bridge.settings(patch)
         } catch {
+          // The key form owns the inline error and clears its input on success.
+          if (steamApiKey !== undefined) {
+            await load()
+            throw new Error('Could not update the Steam Web API key.')
+          }
           toast('Could not save settings. Check the value and try again.', true)
           await load()
         }
@@ -248,13 +253,19 @@ export function EmberProvider({
         clear()
         return report(bridge.disconnect(provider), 'Could not sign out.')
       },
-      refresh: (provider) => {
+      refresh: async (provider) => {
         clear()
         onRetry?.()
-        return report(
-          bridge.refresh(provider),
-          'This store is unreachable right now.'
-        )
+        const message = 'This store is unreachable right now.'
+        if (provider && provider !== 'steam' && provider !== 'astral')
+          return report(bridge.refresh(provider), message)
+        // Account sync failures are reported inline. A rejected IPC call can
+        // contain sensitive details, including when refreshing every account.
+        try {
+          await bridge.refresh(provider)
+        } catch {
+          toast(message, true)
+        }
       },
       native: async (op) => {
         const result = await bridge.native(op)
