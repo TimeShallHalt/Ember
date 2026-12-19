@@ -22,6 +22,8 @@ export type Capability =
 export interface Account {
   providerName?: string
   syncing?: boolean
+  /** Safe, actionable status for a provider that is still usable from disk. */
+  syncError?: string
   provider: ProviderId
   connected: boolean
   displayName?: string
@@ -316,7 +318,7 @@ export interface EmberBridge {
   connect(provider: ProviderId): Promise<void>
   disconnect(provider: ProviderId): Promise<void>
   detail(provider: ProviderId, id: string): Promise<GameDetail>
-  search(query: string): Promise<GameSummary[]>
+  search(query: string, provider?: ProviderId): Promise<GameSummary[]>
   action(provider: ProviderId, id: string, action: GameAction): Promise<void>
   download(id: string, action: DownloadAction): Promise<void>
   settings(patch: Partial<Settings>): Promise<void>

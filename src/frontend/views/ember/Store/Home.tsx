@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowRight,
   FolderPlus,
   LibraryBig,
+  Search,
   Store as Shop,
   WifiOff
 } from 'lucide-react'
-import type { GameSummary, ProviderId } from 'common/types/ember'
+import { steamSignInMessage } from 'common/steamSignIn'
+import type { Account, GameSummary, ProviderId } from 'common/types/ember'
 import {
   Button,
   EmptyState,
@@ -19,8 +21,9 @@ import {
   Skeleton
 } from 'frontend/components/ember'
 import { gameKey, gamePath, useEmber } from 'frontend/shell/useEmber'
+import { GameGrid } from '../Library/GameGrid'
 import { HeroBanner } from './HeroBanner'
-import { storeSections } from './storefront'
+import { catalogMatches, storeSections } from './storefront'
 import './Home.css'
 
 export function StoreLoading({ detail = false }: { detail?: boolean }) {
@@ -92,9 +95,14 @@ export function ConnectPanel({ provider }: { provider?: ProviderId }) {
                   setBusy(account.provider)
                   try {
                     await connect(account.provider)
-                  } catch {
+                  } catch (error) {
+                    const reason =
+                      account.provider === 'steam'
+                        ? steamSignInMessage(error)
+                        : undefined
                     toast(
-                      "Couldn't connect. Try again, or check the account settings.",
+                      reason ??
+                        "Couldn't connect. Try again, or check the account settings.",
                       true
                     )
                   } finally {
@@ -155,6 +163,120 @@ function GameShelf({
   )
 }
 
+function Catalog({
+  account,
+  games,
+  installed
+}: {
+  account: Account
+  games: GameSummary[]
+  installed: GameSummary[]
+}) {
+  const { provider } = account
+  const { search, offline, providerName, refresh } = useEmber()
+  const [query, setQuery] = useState('')
+  const [result, setResult] = useState<GameSummary[] | 'loading' | 'error'>()
+  const request = useRef<AbortController>()
+  const term = query.trim()
+  const matches = useMemo(
+    () =>
+      catalogMatches(
+        provider,
+        games,
+        term,
+        Array.isArray(result) ? result : []
+      ),
+    [games, provider, term, result]
+  )
+  useEffect(() => () => request.current?.abort(), [])
+
+  function changeQuery(value: string) {
+    request.current?.abort()
+    setQuery(value)
+    setResult(undefined)
+  }
+
+  async function searchStore() {
+    if (!term || offline || result === 'loading') return
+    const { signal } = (request.current = new AbortController())
+    setResult('loading')
+    try {
+      const found = await search(term, signal, provider)
+      if (!signal.aborted) setResult(found)
+    } catch {
+      if (!signal.aborted) setResult('error')
+    }
+  }
+
+  const empty =
+    !matches.length && !term && !account.syncError && !account.syncing
+
+  function noResults() {
+    if (result === 'loading') return 'Searching the store…'
+    if (result) return 'No games found.'
+    return offline
+      ? 'No matching cached games.'
+      : 'No matches here. Search the store for more games.'
+  }
+
+  return (
+    <>
+      <GameShelf title="Installed" games={installed.slice(0, 20)} />
+      <section aria-label="Browse games">
+        <form
+          className="emb-store__catalog"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void searchStore()
+          }}
+        >
+          <h2>Browse games</h2>
+          <label className="library-search">
+            <Search size={17} aria-hidden />
+            <input
+              type="search"
+              placeholder="Filter titles"
+              aria-label={`Search ${providerName(provider)}`}
+              value={query}
+              onChange={(event) => changeQuery(event.target.value)}
+            />
+          </label>
+          {!offline && (
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={!term || result === 'loading'}
+            >
+              {result === 'loading' ? 'Searching…' : 'Search store'}
+            </Button>
+          )}
+        </form>
+        {result === 'error' && (
+          <p role="alert">Couldn’t search the store. Try again.</p>
+        )}
+        {matches.length > 0 && <GameGrid games={matches} />}
+        {!matches.length && term && result !== 'error' && (
+          <p role="status">{noResults()}</p>
+        )}
+        {empty && (
+          <EmptyState
+            title={
+              offline ? 'No cached titles to browse.' : 'No titles loaded yet.'
+            }
+            action={
+              !offline && (
+                <Button variant="secondary" onClick={() => refresh(provider)}>
+                  Refresh store
+                </Button>
+              )
+            }
+          />
+        )}
+      </section>
+    </>
+  )
+}
+
 function Storefront({ provider }: { provider?: ProviderId }) {
   const {
     games,
@@ -174,6 +296,7 @@ function Storefront({ provider }: { provider?: ProviderId }) {
     can(account.provider, 'store')
   )
   const updates = data.updates.filter((game) => can(game.provider, 'update'))
+  const store = stores.find((account) => account.provider === provider)
 
   if (status === 'loading') return <StoreLoading />
   if (status === 'error')
@@ -202,31 +325,61 @@ function Storefront({ provider }: { provider?: ProviderId }) {
           </Link>
         </header>
       )}
+      {store?.syncing ? (
+        <span role="status">Refreshing store…</span>
+      ) : store?.syncError ? (
+        <div className="emb-store__notice" role="status">
+          <span>
+            {store.syncError}
+            {data.games.length > data.libraryGames.length &&
+              ' Showing the previous catalog.'}
+          </span>
+          {!offline && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => refresh(provider)}
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+      ) : null}
       {data.slides.length > 0 ? (
         <HeroBanner games={data.slides} />
       ) : (
-        <EmptyState
-          icon={offline ? <WifiOff size={40} /> : <Shop size={40} />}
-          title={
-            offline ? 'No cached games available.' : 'No games available yet.'
-          }
-          action={
-            <Button variant="secondary" onClick={() => refresh(provider)}>
-              Refresh library
-            </Button>
-          }
-        />
+        provider !== 'astral' && (
+          <EmptyState
+            icon={offline ? <WifiOff size={40} /> : <Shop size={40} />}
+            title={
+              offline ? 'No cached games available.' : 'No games available yet.'
+            }
+            action={
+              <Button variant="secondary" onClick={() => refresh(provider)}>
+                {provider ? 'Refresh store' : 'Refresh library'}
+              </Button>
+            }
+          />
+        )
       )}
-      <GameShelf title="Continue playing" games={data.history} wide />
-      <GameShelf title="Deals" games={data.deals} />
-      <GameShelf title="New & trending" games={data.trending} />
-      {provider && (
-        <GameShelf
-          title="From your library"
-          games={data.games
-            .filter((game) => game.owned || game.installed)
-            .slice(0, 20)}
+      {store?.provider === 'astral' ? (
+        <Catalog
+          account={store}
+          games={data.games}
+          installed={data.libraryGames}
         />
+      ) : (
+        <>
+          <GameShelf title="Continue playing" games={data.history} wide />
+          <GameShelf title="Deals" games={data.deals} />
+          <GameShelf title="New & trending" games={data.trending} />
+          {provider && (
+            <GameShelf
+              title="From your library"
+              games={data.libraryGames.slice(0, 20)}
+            />
+          )}
+        </>
       )}
       {!provider && stores.length > 0 && (
         <Shelf title="Your stores">
@@ -243,7 +396,7 @@ function Storefront({ provider }: { provider?: ProviderId }) {
                   <strong>{providerName(account.provider)}</strong>
                   <small>
                     {count.toLocaleString()} {count === 1 ? 'game' : 'games'}{' '}
-                    owned
+                    {account.provider === 'astral' ? 'installed' : 'owned'}
                   </small>
                 </span>
                 <span className="emb-store__browse">

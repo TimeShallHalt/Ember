@@ -4,6 +4,7 @@ import type {
   LibraryEntry,
   ProviderId
 } from 'common/types/ember'
+import { isLibraryGame } from 'frontend/shell/engine'
 import { gameKey } from 'frontend/shell/useEmber'
 
 export function storeSections(
@@ -26,12 +27,9 @@ export function storeSections(
   )
   const lastPlayed = (game: GameSummary) =>
     Math.max(library.get(gameKey(game))?.lastPlayed ?? 0, game.lastPlayed ?? 0)
-  const history = games
-    .filter(
-      (game) =>
-        (game.owned || game.installed) &&
-        (lastPlayed(game) || game.playtimeMinutes)
-    )
+  const libraryGames = games.filter(isLibraryGame)
+  const history = libraryGames
+    .filter((game) => lastPlayed(game) || game.playtimeMinutes)
     .sort((a, b) => lastPlayed(b) - lastPlayed(a))
     .slice(0, 10)
   const deals = games
@@ -51,7 +49,7 @@ export function storeSections(
     )
     .slice(0, 20)
   const owned = new Map<ProviderId, number>()
-  for (const game of games) {
+  for (const game of libraryGames) {
     if (game.owned)
       owned.set(game.provider, (owned.get(game.provider) ?? 0) + 1)
   }
@@ -59,7 +57,48 @@ export function storeSections(
   const slides = (
     featured.length ? featured : withArt.length ? withArt : games
   ).slice(0, 5)
-  return { connected, games, owned, slides, history, deals, trending, updates }
+  return {
+    connected,
+    games,
+    libraryGames,
+    owned,
+    slides,
+    history,
+    deals,
+    trending,
+    updates
+  }
+}
+
+/** Keep the provider's order and prefer current install state over search results. */
+export function catalogMatches(
+  provider: ProviderId,
+  games: GameSummary[],
+  query: string,
+  results: GameSummary[] = []
+) {
+  const term = query.trim().toLocaleLowerCase()
+  const matches = new Map<string, GameSummary>()
+  for (const game of games) {
+    if (game.provider !== provider) continue
+    if (
+      term
+        ? game.title.toLocaleLowerCase().includes(term)
+        : !isLibraryGame(game)
+    )
+      matches.set(game.id, game)
+  }
+  if (term && results.length) {
+    const current = new Map(
+      games
+        .filter((game) => game.provider === provider)
+        .map((game) => [game.id, game])
+    )
+    for (const game of results)
+      if (game.provider === provider)
+        matches.set(game.id, current.get(game.id) ?? game)
+  }
+  return [...matches.values()]
 }
 
 export function dateLabel(value: string | number, includeTime = false) {

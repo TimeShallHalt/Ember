@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { LibraryEntry } from 'common/types/ember'
 import { readData, saveData } from './steamStorage'
@@ -78,9 +78,13 @@ async function defaultRoots(): Promise<string[]> {
     return folders
   }
   const home = homedir()
+  const xdg = process.env.XDG_DATA_HOME
   return [
-    join(process.env.XDG_DATA_HOME || join(home, '.local/share'), 'Steam'),
+    ...(xdg ? [join(xdg, 'Steam')] : []),
+    join(home, '.local/share/Steam'),
     join(home, '.steam/steam'),
+    join(home, '.steam/root'),
+    join(home, '.steam/debian-installation'),
     join(home, '.var/app/com.valvesoftware.Steam/.local/share/Steam'),
     join(home, 'snap/steam/common/.local/share/Steam')
   ]
@@ -101,10 +105,17 @@ async function selectedRoots(): Promise<string[]> {
     : []
 }
 
+/** Steam's picker, its manifests and its games refer to different levels of the same library. */
+export function steamLibraryRoot(folder: string): string {
+  const apps =
+    basename(folder).toLowerCase() === 'common' ? dirname(folder) : folder
+  return basename(apps).toLowerCase() === 'steamapps' ? dirname(apps) : folder
+}
+
 /** Persist a user-picked library in Ember, independently of the OpenID account. */
 export async function rememberSteamFolder(root: string): Promise<void> {
   if (!localPath(root)) throw new Error('Select a local Steam library.')
-  const folder = await realpath(root)
+  const folder = steamLibraryRoot(await realpath(root))
   if (
     !localPath(folder) ||
     !(await lstat(join(folder, 'steamapps'))).isDirectory()
@@ -178,6 +189,21 @@ async function readInstall(
   await fields(join(folder, file), (path, value) => {
     if (path.length === 2 && path[0] === 'appstate') data.set(path[1], value)
   })
+  // Steam creates the common directory before the first download finishes.
+  // Older manifests may omit StateFlags. An installed game can also need an update.
+  const flags = data.get('stateflags')
+  if (flags !== undefined) {
+    const state = Number(flags)
+    const fullyInstalled = 4
+    const removing = 1 | 2048 // Uninstalled or Uninstalling.
+    if (
+      !/^\d{1,10}$/.test(flags) ||
+      state > 0xffffffff ||
+      !(state & fullyInstalled) ||
+      state & removing
+    )
+      return
+  }
   const dir = data.get('installdir')
   if (
     data.get('appid') !== id ||

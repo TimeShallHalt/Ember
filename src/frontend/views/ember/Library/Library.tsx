@@ -18,6 +18,7 @@ import {
   SegmentedControl,
   Skeleton
 } from 'frontend/components/ember'
+import { isLibraryGame } from 'frontend/shell/engine'
 import { useEmber } from 'frontend/shell/useEmber'
 import { GameGrid } from './GameGrid'
 import { GameList } from './GameList'
@@ -95,10 +96,7 @@ export function Library() {
     return () => window.clearTimeout(timer)
   }, [query])
 
-  const owned = useMemo(
-    () => games.filter((game) => game.owned || game.installed),
-    [games]
-  )
+  const owned = useMemo(() => games.filter(isLibraryGame), [games])
   const providers = useMemo(
     () => [
       ...new Set([
@@ -164,8 +162,16 @@ export function Library() {
   const connected = accounts.some(
     (account) =>
       account.provider !== 'local' &&
+      account.disconnectable !== false &&
       account.connected &&
       account.capabilities.includes('library')
+  )
+  const emptyStore = accounts.find(
+    (account) =>
+      account.provider === 'astral' &&
+      account.connected &&
+      provider === account.provider &&
+      !owned.some((game) => game.provider === account.provider)
   )
 
   return (
@@ -268,6 +274,17 @@ export function Library() {
         <ErrorState
           title="Couldn’t load your library."
           onRetry={() => void refresh()}
+        />
+      ) : emptyStore ? (
+        <EmptyState
+          title={`No games installed from ${providerName(emptyStore.provider)} yet.`}
+          body="Games appear here after installation."
+          icon={<Store size={36} />}
+          action={
+            <Button onClick={() => navigate('/store/' + emptyStore.provider)}>
+              Browse {providerName(emptyStore.provider)}
+            </Button>
+          }
         />
       ) : !populated ? (
         <EmptyState

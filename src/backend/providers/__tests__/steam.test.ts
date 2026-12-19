@@ -4,7 +4,9 @@ import { dirSync, type DirResult } from 'tmp'
 import { app, safeStorage, shell } from 'electron'
 import * as auth from '../steamAuth'
 import * as library from '../steamLibrary'
+import * as steamStorage from '../steamStorage'
 import { createSteamProvider, hasSteamKey, saveSteamKey } from '../steam'
+import { SteamSyncError, steamSyncMessage } from '../steamErrors'
 import { readData, saveData } from '../steamStorage'
 
 jest.mock('electron', () => ({
@@ -266,11 +268,16 @@ describe('Local Steam files and Web API', () => {
     )
     expect(options).toMatchObject({
       headers: { 'x-webapi-key': exampleKey },
+      credentials: 'omit',
       redirect: 'error'
     })
     expect(await provider.listCachedLibrary?.()).toEqual(games)
     expect(network).toHaveBeenCalledTimes(1)
-    expect(await createSteamProvider().listLibrary()).toEqual(games)
+    const offline = createSteamProvider()
+    await expect(offline.listLibrary()).rejects.toMatchObject({
+      reason: 'offline'
+    })
+    expect(await offline.listCachedLibrary?.()).toEqual(games)
     expect(await provider.listEntries?.()).toHaveLength(2)
     expect(await provider.search('demo')).toHaveLength(1)
     await provider.disconnect()
@@ -292,6 +299,241 @@ describe('Local Steam files and Web API', () => {
     const provider = createSteamProvider()
     await expect(provider.listLibrary()).rejects.toThrow(/public/)
     expect(await provider.listCachedLibrary?.()).toHaveLength(1)
+  })
+
+  const goodCache = {
+    steamId,
+    lastSync: 1234567890,
+    games: [{ appid: 10, name: 'Saved game' }]
+  }
+
+  async function connected() {
+    jest.spyOn(library, 'scanSteamGames').mockResolvedValue([installed])
+    await saveData('account.json', goodCache)
+    await saveSteamKey(exampleKey)
+    return createSteamProvider()
+  }
+
+  it('keeps valid IDs with malformed optional details and salvages readable cache records', async () => {
+    const provider = await connected()
+    await saveData('account.json', {
+      ...goodCache,
+      games: [...goodCache.games, null, { appid: 0 }]
+    })
+    expect(await provider.refreshAccount()).toMatchObject({
+      connected: true,
+      displayName: steamId
+    })
+    expect(await provider.listCachedLibrary?.()).toMatchObject([
+      { id: '10' },
+      { id: '620' }
+    ])
+    const network = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({
+          response: {
+            game_count: 2,
+            games: [
+              { appid: 620, name: null, playtime_forever: -1 },
+              {
+                appid: 11,
+                name: '  Another game  ',
+                rtime_last_played: 'invalid'
+              }
+            ]
+          }
+        })
+      )
+      .mockResolvedValueOnce(Response.json({ response: { game_count: 0 } }))
+    await expect(provider.listLibrary()).resolves.toMatchObject([
+      {
+        id: '620',
+        title: 'Local',
+        owned: true,
+        installed: true,
+        playtimeMinutes: 0
+      },
+      { id: '11', title: 'Another game', owned: true, installed: false }
+    ])
+    await expect(provider.listLibrary()).resolves.toMatchObject([
+      { id: '620', owned: false }
+    ])
+    expect(await readData('account.json')).toMatchObject({ games: [] })
+    expect(network).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses private, contradictory and partial ownership responses without deleting the old cache', async () => {
+    const provider = await connected()
+    const network = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('Unexpected request'))
+    for (const response of [
+      { game_count: 4 },
+      { game_count: 4, games: [] },
+      { games: [] },
+      { game_count: 0, games: [{ appid: 11 }] },
+      { game_count: 2, games: [{ appid: 11 }, { appid: 11 }] },
+      { game_count: 2, games: [{ appid: 11 }, { appid: -1 }] },
+      { games: [{ appid: '1234' }] },
+      { game_count: null, games: null }
+    ]) {
+      network.mockResolvedValueOnce(Response.json({ response }))
+      await expect(provider.listLibrary()).rejects.toMatchObject({
+        reason: 'malformed'
+      })
+    }
+    network.mockResolvedValueOnce(Response.json({ response: {} }))
+    await expect(provider.listLibrary()).rejects.toMatchObject({
+      reason: 'private'
+    })
+    expect(await readData('account.json')).toEqual(goodCache)
+    expect(await provider.listCachedLibrary?.()).toMatchObject([
+      { id: '10', owned: true },
+      { id: '620', owned: false, installed: true }
+    ])
+  })
+
+  it.each([
+    [401, 'key'],
+    [403, 'key'],
+    [408, 'timeout'],
+    [429, 'rate'],
+    [502, 'unavailable'],
+    [504, 'timeout'],
+    [200, 'malformed']
+  ] as const)(
+    'reports a safe error for HTTP %s and retains synced games',
+    async (status, reason) => {
+      const provider = await connected()
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response('secret ' + exampleKey, { status }))
+      const error: unknown = await provider
+        .listLibrary()
+        .catch((cause: unknown) => cause)
+      expect(error).toBeInstanceOf(SteamSyncError)
+      expect(error).toMatchObject({ reason })
+      expect(steamSyncMessage(error)).toBeTruthy()
+      expect(steamSyncMessage(error)).not.toContain(exampleKey)
+      expect(await readData('account.json')).toEqual(goodCache)
+      expect(await provider.listEntries?.()).toHaveLength(2)
+    }
+  )
+
+  it('never exposes a transport or storage exception and preserves the last completed sync', async () => {
+    const provider = await connected()
+    const secret = new Error(exampleKey)
+    const timeout = Object.assign(new Error(exampleKey), {
+      name: 'TimeoutError'
+    })
+    jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValueOnce(timeout)
+      .mockRejectedValueOnce(secret)
+      .mockResolvedValueOnce(
+        Response.json({ response: { games: [{ appid: 99 }] } })
+      )
+    jest.spyOn(steamStorage, 'saveData').mockRejectedValueOnce(secret)
+    for (const reason of ['timeout', 'offline', 'storage']) {
+      const error: unknown = await provider
+        .listLibrary()
+        .catch((cause: unknown) => cause)
+      expect(error).toMatchObject({ reason })
+      expect(String(error)).not.toContain(exampleKey)
+      expect(steamSyncMessage(error)).toBeTruthy()
+    }
+    expect(steamSyncMessage(secret)).toBeUndefined()
+    expect(
+      steamSyncMessage({ reason: 'key', message: exampleKey })
+    ).toBeUndefined()
+    const changed = new SteamSyncError('key')
+    changed.message = exampleKey
+    expect(steamSyncMessage(changed)).not.toContain(exampleKey)
+    expect(await readData('account.json')).toEqual(goodCache)
+    expect(await provider.search('Saved')).toMatchObject([{ id: '10' }])
+  })
+
+  function delayedRequest() {
+    let start!: () => void
+    let finish!: (response: Response) => void
+    const started = new Promise<void>((resolve) => {
+      start = resolve
+    })
+    const result = new Promise<Response>((resolve) => {
+      finish = resolve
+    })
+    const network = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('Unexpected request'))
+      .mockImplementationOnce(() => {
+        start()
+        return result
+      })
+    return { started, finish, network }
+  }
+
+  it('does not repopulate a disconnected account from a pending response', async () => {
+    const provider = await connected()
+    const { started, finish } = delayedRequest()
+    const old = provider.listLibrary()
+    await started
+    await provider.disconnect()
+    finish(Response.json({ response: { games: [{ appid: 99 }] } }))
+    await expect(old).resolves.toMatchObject([{ id: '620', owned: false }])
+    expect(await readData('account.json')).toBeUndefined()
+    expect(await provider.listEntries?.()).toHaveLength(1)
+  })
+
+  it('does not surface an old failure after changing accounts', async () => {
+    const provider = await connected()
+    const { started, finish } = delayedRequest()
+    const next = '76561198012345679'
+    jest.spyOn(auth, 'signInToSteam').mockResolvedValue(next)
+    const old = provider.listLibrary()
+    await started
+    await provider.authenticate()
+    finish(new Response('', { status: 403 }))
+    await expect(old).resolves.toMatchObject([{ id: '620', owned: false }])
+    expect(await readData('account.json')).toEqual({ steamId: next, games: [] })
+    expect(await hasSteamKey()).toBe(false)
+  })
+
+  it('discards a sync that started while a different account was signing in', async () => {
+    const provider = await connected()
+    const { started, finish } = delayedRequest()
+    const next = '76561198012345679'
+    let signIn!: (id: string) => void
+    const login = new Promise<string>((resolve) => {
+      signIn = resolve
+    })
+    jest.spyOn(auth, 'signInToSteam').mockReturnValue(login)
+    const connecting = provider.authenticate()
+    const old = provider.listLibrary()
+    await started
+    signIn(next)
+    await connecting
+    finish(Response.json({ response: { games: [{ appid: 99 }] } }))
+    await expect(old).resolves.toMatchObject([{ id: '620', owned: false }])
+    expect(await readData('account.json')).toEqual({ steamId: next, games: [] })
+    expect(await provider.search('Saved')).toEqual([])
+  })
+
+  it('keeps the latest sync when requests complete out of order', async () => {
+    const provider = await connected()
+    const { started, finish, network } = delayedRequest()
+    const old = provider.listLibrary()
+    await started
+    network.mockResolvedValueOnce(
+      Response.json({ response: { games: [{ appid: 101 }] } })
+    )
+    const fresh = await provider.listLibrary()
+    finish(Response.json({ response: { games: [{ appid: 99 }] } }))
+    await expect(old).resolves.toEqual(fresh)
+    expect(await provider.listCachedLibrary?.()).toEqual(fresh)
+    expect(await readData('account.json')).toMatchObject({
+      games: [{ appid: 101 }]
+    })
   })
 
   it('only hands installed numeric IDs to the Steam protocol, never a path or user arguments', async () => {

@@ -112,7 +112,7 @@ export function initEmberBridge(
   )
   addHandler(
     'ember:search',
-    trusted((query) => runtime.search(query))
+    trusted((query, scope) => runtime.search(query, scope))
   )
   addHandler(
     'ember:action',
