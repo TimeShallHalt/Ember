@@ -36,6 +36,7 @@ export const names: Partial<Record<ProviderId, string>> = {
   amazon: 'Amazon Games',
   itchio: 'itch.io',
   humble: 'Humble Bundle',
+  astral: 'AstralGames',
   local: 'Local'
 }
 

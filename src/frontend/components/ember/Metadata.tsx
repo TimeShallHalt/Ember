@@ -1,4 +1,4 @@
-import { HardDrive, Store } from 'lucide-react'
+import { HardDrive, Sparkles, Store } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faAmazon, faItchIo, faSteam } from '@fortawesome/free-brands-svg-icons'
@@ -23,6 +23,7 @@ const marks: Partial<Record<ProviderId, ReactNode>> = {
   // document tree so multiple cards never introduce duplicate IDs.
   gog: <span className="e-mark__gog" />,
   humble: <Humble className="e-mark__humble" />,
+  astral: <Sparkles />,
   local: <HardDrive />
 }
 

@@ -35,6 +35,7 @@ import {
   type ManagedId
 } from './officialData'
 import { queueInstall } from './officialQueue'
+import { createAstralProvider } from './astral'
 import { pathIsLocal, steamManaged } from './nativeValidation'
 
 export {
@@ -457,4 +458,5 @@ export function registerBuiltins() {
   for (const id of ['epic', 'gog', 'amazon', 'local'] as const)
     registerProvider(createManagedProvider(id))
   registerProvider(createSteamProvider())
+  registerProvider(createAstralProvider())
 }
