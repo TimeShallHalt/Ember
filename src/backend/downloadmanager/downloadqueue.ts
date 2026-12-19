@@ -12,6 +12,7 @@ import { createRedistDMQueueElement } from 'backend/storeManagers/gog/redist'
 import { existsSync } from 'fs'
 import { gogRedistPath } from 'backend/storeManagers/gog/constants'
 import { onConnectivityChange } from 'backend/online_monitor'
+import { isUpdateRestarting } from 'backend/updates/restart'
 import {
   installLanguage,
   jobKey,
@@ -32,6 +33,7 @@ let queueState: DownloadManagerState = 'idle'
 let autoPaused = false
 let downloadLimit = 1
 let initialized = false
+let preparing = 0
 const active = new Map<string, DMQueueElement>()
 const stopping = new Set<DMQueueElement>()
 const listeners = new Set<() => void>()
@@ -51,6 +53,16 @@ onConnectivityChange((status) => {
 
 function isRunning(): boolean {
   return queueState === 'running'
+}
+
+// The displayed state can be paused before the helper has finished stopping.
+// Include preparation and queued work that can start automatically on resume.
+export function hasActiveTransfers(): boolean {
+  return (
+    preparing > 0 ||
+    active.size > 0 ||
+    downloadManager.get('queue', []).some((entry) => entry.status !== 'paused')
+  )
 }
 
 function addToFinished(element: DMQueueElement, status: DMStatus) {
@@ -123,6 +135,7 @@ async function run(element: DMQueueElement) {
 */
 
 function initQueue() {
+  if (isUpdateRestarting()) return
   initialized = true
   const elements = downloadManager.get('queue', [])
   const jobs = autoPaused
@@ -156,7 +169,29 @@ export function isJobRunning(element: DMQueueElement) {
   return !!job && !stopping.has(job)
 }
 
+function skipSubmission(cancelled?: () => boolean) {
+  if (cancelled?.()) return true
+  if (!isUpdateRestarting()) return false
+  // An observed install needs a terminal result or its progress stream waits
+  // forever. Background store checks enqueue without observing the promise.
+  if (cancelled) throw new Error('Ember is restarting for an update.')
+  return true
+}
+
 async function addToQueue(element: DMQueueElement, cancelled?: () => boolean) {
+  if (skipSubmission(cancelled)) return
+  preparing++
+  try {
+    await prepareDownload(element, cancelled)
+  } finally {
+    preparing--
+  }
+}
+
+async function prepareDownload(
+  element: DMQueueElement,
+  cancelled?: () => boolean
+) {
   if (!element) {
     logError(
       'Can not add undefined element to queue!',
@@ -216,7 +251,7 @@ async function addToQueue(element: DMQueueElement, cancelled?: () => boolean) {
     element.params.size = '?? MB'
   }
 
-  if (cancelled?.()) return
+  if (skipSubmission(cancelled)) return
   // Other jobs may have changed the queue while metadata was in flight.
   const elements = downloadManager.get('queue', [])
   if (elements.some((job) => jobKey(job) === key)) return
@@ -272,6 +307,7 @@ export function controlQueueElement(
   key: string,
   action: 'pause' | 'resume' | 'cancel' | 'prioritize'
 ) {
+  if (isUpdateRestarting()) return
   const elements = downloadManager.get('queue', [])
   const element = elements.find((job) => jobKey(job) === key)
   if (!element) throw new Error('Download no longer available.')
@@ -332,6 +368,7 @@ function pauseCurrentDownload() {
 }
 
 function resumeCurrentDownload() {
+  if (isUpdateRestarting()) return
   const elements = downloadManager.get('queue', [])
   for (const element of elements) delete element.status
   downloadManager.set('queue', elements)

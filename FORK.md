@@ -1,6 +1,6 @@
 # Ember fork notes
 
-Ember is an independent desktop launcher based on [Heroic Games Launcher v2.22.4](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/releases/tag/v2.22.4). The local branch is `codex/ember`. The upstream remote is [Heroic-Games-Launcher/HeroicGamesLauncher](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher.git), pinned at [59fd6cc39418415dec5c99339d63fd4d62f1d584](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/commit/59fd6cc39418415dec5c99339d63fd4d62f1d584).
+[TimeShallHalt/Ember](https://github.com/TimeShallHalt/Ember) is an independent desktop launcher based on [Heroic Games Launcher v2.22.4](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/releases/tag/v2.22.4). The upstream remote is [Heroic-Games-Launcher/HeroicGamesLauncher](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher.git), pinned at [59fd6cc39418415dec5c99339d63fd4d62f1d584](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/commit/59fd6cc39418415dec5c99339d63fd4d62f1d584).
 
 The project retains [COPYING](COPYING) verbatim under GPL-3.0-only. See [NOTICE](NOTICE) for credits and changes dated 2026-12-18. The [helper inventory](public/licenses/HELPERS.txt) lists source tags and licenses for the external programs. Their licenses and the two font licenses travel with each build. The desktop product uses Ember branding. Attribution, historical code, translation resources, internal manager identifiers and upstream URLs still identify their original projects.
 
@@ -15,31 +15,41 @@ pnpm start
 
 The first run needs network access. The start and build hooks check ten binary downloads against [pinned SHA-256 hashes](meta/ember-helpers.json). A mismatched download fails the build. The helper cache lives under `public/bin/x64`. The Linux graphics probe comes from the pinned source tree.
 
-[The index builder](meta/ember-game-index.cjs) checks the source and generated hashes of a [pinned Ludusavi catalog](https://github.com/mtkennerly/ludusavi-manifest/tree/c9b4bd461eabb9d153d082c86f1d845ae76f97d3). It writes `public/game-index.json` locally and includes that file and the [MIT license](public/licenses/ludusavi.LICENSE) in the desktop build. Only public app IDs, folder names and executable names enter the index. Build it separately with `node meta/ember-game-index.cjs` and test it with `node --test meta/ember-game-index.test.cjs`.
+[The index builder](meta/ember-game-index.cjs) checks the source and generated hashes of a [pinned Ludusavi catalog](https://github.com/mtkennerly/ludusavi-manifest/tree/c9b4bd461eabb9d153d082c86f1d845ae76f97d3). It writes `public/game-index.json` and bundles a local parser in `public/ember-index-worker.js`. The desktop build includes both files and the [MIT license](public/licenses/ludusavi.LICENSE). Only public app IDs, folder names and executable names enter the index. Build it separately with `node meta/ember-game-index.cjs` and test it with `node --test meta/ember-game-index.test.cjs`. The bundled index remains available offline when a [game database update](PROVIDERS.md#game-database-updates) fails.
 
 ```sh
 pnpm run build
+pnpm run dist:appimage
 pnpm run dist:linux
 pnpm run dist:win
 ```
 
-Run the package commands sequentially. Each prepares a clean `build/` directory, compiles the desktop application and stages the resources. The standalone build command is optional before packaging. Both x64 targets were produced on Windows. Build the NSIS target on Windows for the same toolchain. Neither command publishes a release.
+Choose the target you need. Build the AppImage on Linux and the NSIS installer on Windows. Run the package commands sequentially in each checkout. Each prepares a clean `build/` directory, compiles the desktop application and stages the resources. The standalone build command is optional before packaging. The scripts leave publishing to the maintainer. In the table, `X.Y.Z` is the version in [package.json](package.json).
 
 | Target | Output under `dist/` |
 | --- | --- |
-| Linux x86-64 | `Ember-2.22.4-linux-x64.tar.gz` |
-| Windows 10/11 x64 | `Ember-2.22.4-Setup-x64.exe` |
+| Linux x86-64 AppImage | `Ember-X.Y.Z-linux-x64.AppImage`, `latest-linux.yml` |
+| Linux x86-64 manual archive | `Ember-X.Y.Z-linux-x64.tar.gz` |
+| Windows 10/11 x64 NSIS | `Ember-X.Y.Z-Setup-x64.exe`, its `.blockmap` and `latest.yml` |
 | Windows unpacked | `win-unpacked/Ember.exe` with its adjacent files |
 
-The Windows installer is per-machine and unsigned. The unpacked application can run directly from its directory. This build has no launcher update feed. Game update checks use the connected store managers.
+The Windows installer is per-machine and unsigned by default. The unpacked application can run directly from its directory. Only installed Windows x64 builds and writable Linux x64 AppImages can update the launcher through GitHub. Store managers handle game updates separately. See [UPDATES.md](UPDATES.md) for package verification, release steps and recovery.
 
 ## Linux
 
-Extract the archive into a user-owned directory. Run as a normal user on a desktop that supports Electron and its sandbox.
+Run as a normal user on a desktop that supports Electron and its sandbox. To enable automatic updates, place the AppImage in a writable directory you own. Rename your local copy to `Ember.AppImage` so updates replace it in place and shortcuts keep working. Keep the versioned filename on GitHub.
 
 ```sh
-tar -xzf dist/Ember-2.22.4-linux-x64.tar.gz
-cd Ember-2.22.4-linux-x64
+chmod +x Ember.AppImage
+./Ember.AppImage
+```
+
+For manual updates, extract the tar archive into a user-owned directory. From the project root, run the following for your build.
+
+```sh
+version=$(node -p "require('./package.json').version")
+tar -xzf "dist/Ember-$version-linux-x64.tar.gz"
+cd "Ember-$version-linux-x64"
 ./ember
 ```
 
@@ -62,6 +72,7 @@ pnpm run codecheck
 pnpm run lint
 pnpm run lint:ember
 pnpm run test:ci
+node --test meta/ember-game-index.test.cjs meta/verify-update-release.test.cjs
 pnpm exec playwright install chromium --only-shell
 pnpm run demo:artwork
 pnpm run test:ui
@@ -81,7 +92,7 @@ pnpm exec playwright test --config=playwright.ember.config.ts
 Remove-Item Env:EMBER_EXECUTABLE
 ```
 
-On Linux, `python3 meta/smoke-linux.py` extracts the archive, checks the helpers and runs the same test as an unprivileged user. It needs the project's dependencies, Python with tar extraction filters, Electron desktop libraries, Xvfb, xauth and dbus-run-session. The optional `--measure 3` mode also uses python3-xlib.
+On Linux, `python3 meta/smoke-linux.py` extracts the tar archive, checks the helpers and runs the same test as an unprivileged user. It needs the project's dependencies, Python with tar extraction filters, Electron desktop libraries, Xvfb, xauth and dbus-run-session. The optional `--measure 3` mode also uses python3-xlib. The unpacked Windows and tar smoke tests do not exercise installation of launcher updates.
 
 ## Initial fork verification and limits
 

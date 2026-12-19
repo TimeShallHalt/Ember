@@ -1,9 +1,13 @@
 const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const { once } = require('node:events')
 const { test } = require('node:test')
 const { existsSync } = require('node:fs')
 const fs = require('node:fs/promises')
 const { join } = require('node:path')
+const { Worker } = require('node:worker_threads')
 const { buildIndex, ensureIndex } = require('./ember-game-index.cjs')
+const { renderIndex } = require('./lib/ember-index.cjs')
 
 test('retains only identifier, folder and normalized game paths per title', () => {
   const index = buildIndex(String.raw`
@@ -167,3 +171,98 @@ test(
     )
   }
 )
+
+function gitBlob(source) {
+  const bytes = Buffer.from(source)
+  const blob = createHash('sha1')
+    .update('blob ' + bytes.length + '\0')
+    .update(bytes)
+    .digest('hex')
+  return { bytes, blob }
+}
+
+test('checks git object identity, byte limits and UTF-8 before parsing updates', () => {
+  const input = gitBlob('---\n1: {}\n')
+  assert.throws(() => renderIndex({ ...input, blob: 'master' }), /Invalid/)
+  assert.throws(
+    () => renderIndex({ ...input, blob: 'a'.repeat(40) }),
+    /blob mismatch/
+  )
+  assert.throws(() => renderIndex(gitBlob('')), /Invalid/)
+  assert.throws(
+    () =>
+      renderIndex({ ...input, bytes: new Uint8Array(32 * 1024 * 1024 + 1) }),
+    /Invalid/
+  )
+  assert.throws(() => renderIndex(gitBlob([0xff, 0xfe])), /encoded data/i)
+})
+
+test('rejects a corrupted, partial or unexpectedly structured update', () => {
+  for (const source of [
+    '1: {}\n',
+    '---\n1: {}',
+    '---\n1: {}\n',
+    '---\n1: {launch: []}\n',
+    '---\n1: {installDir: Game, launch: [{executable: []}]}\n',
+    '---\n1: &entry {}\n2: *entry\n',
+    '---\n1: &loop [*loop]\n',
+    '---\n1: !!map {}\n',
+    '---\n1: {}\n---\n2: {}\n',
+    '---\n1: ' + '['.repeat(24) + 'x' + ']'.repeat(24) + '\n',
+    '---\n1: {installDir: ' + 'a'.repeat(8193) + '}\n',
+    '---\n1:\n  installDir: Demo\n  launch:\n' +
+      '    - executable: a.exe\n'.repeat(257)
+  ])
+    assert.throws(() => renderIndex(gitBlob(source)))
+})
+
+async function runWorker(workerData) {
+  const bundled = join(__dirname, '../public/ember-index-worker.js')
+  const entry = existsSync(bundled)
+    ? bundled
+    : require.resolve('./lib/ember-index.cjs')
+  const worker = new Worker(entry, {
+    env: {},
+    execArgv: [],
+    workerData,
+    resourceLimits: {
+      maxOldGenerationSizeMb: 256,
+      maxYoungGenerationSizeMb: 32
+    }
+  })
+  const messages = []
+  worker.on('message', (message) => messages.push(message))
+  const [exit] = await once(worker, 'exit')
+  assert.equal(exit, 0)
+  assert.equal(messages.length, 1)
+  return messages[0]
+}
+
+test('the worker never returns parser details from untrusted data', async () => {
+  await assert.rejects(
+    runWorker(gitBlob('---\n1: !!js/function "do not return this string"\n')),
+    { message: 'The game database could not be verified.' }
+  )
+})
+
+test('the worker produces only validated triples for a full-sized update', async () => {
+  const source = ['---\n']
+  for (let id = 1; id <= 40000; id++) {
+    source.push(
+      id +
+        ':\n  installDir: Game ' +
+        id +
+        '\n  launch:\n    - executable: game.exe\n'
+    )
+  }
+  source.push(
+    '    - executable: ../other.exe\n    - executable: game.exe\n      arguments: private\n'
+  )
+  const result = await runWorker(gitBlob(source.join('')))
+  assert.deepEqual(Object.keys(result).sort(), ['count', 'json'])
+  assert.equal(result.count, 40000)
+  const rows = JSON.parse(result.json)
+  assert.equal(rows.length, result.count)
+  assert.deepEqual(rows.at(-1), ['40000', 'Game 40000', 'game.exe'])
+  assert.doesNotMatch(result.json, /private|other\.exe/)
+})

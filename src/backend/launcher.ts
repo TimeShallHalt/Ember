@@ -96,10 +96,28 @@ import type LogWriter from './logger/log_writer'
 import { isEnabled } from './storeManagers/legendary/eos_overlay/eos_overlay'
 import { Game } from 'common/types/game_manager'
 import { getKnownFixesFor } from './known_fixes/utils'
+import { isUpdateRestarting } from './updates/restart'
 
 let powerDisplayId: number | null
+let runningLaunches = 0
 
-const launchEventCallback: (args: LaunchParams) => StatusPromise = async ({
+export function hasRunningLaunches(): boolean {
+  return runningLaunches > 0
+}
+
+// Shared by the shell, tray shortcuts and protocol launches. Track the whole
+// operation, including preparation and the final upload of cloud saves.
+async function launchEventCallback(args: LaunchParams): StatusPromise {
+  if (isUpdateRestarting()) return { status: 'abort' }
+  runningLaunches++
+  try {
+    return await runLaunch(args)
+  } finally {
+    runningLaunches--
+  }
+}
+
+const runLaunch: (args: LaunchParams) => StatusPromise = async ({
   appName,
   launchArguments,
   runner,

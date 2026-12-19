@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { windowIcon } from './constants/paths'
 import { isCLINoGui } from './constants/environment'
 import { GlobalConfig } from './config'
+import { isUpdateRestarting } from './updates/restart'
 
 const RUNNERS = z.enum(['legendary', 'gog', 'nile', 'sideload'])
 const storeRoutes = {
@@ -56,6 +57,7 @@ export function shouldHideWindowForProtocolArgs(args: string[]): boolean {
 }
 
 export function handleProtocol(args: string[]) {
+  if (isUpdateRestarting()) return
   const url = parseEmberUrl(args)
   if (!url) return
 
@@ -128,6 +130,7 @@ async function handleLaunch(url: URL) {
   const settings = await libraryManagerMap[gameInfo.runner]
     .getGame(appName)
     .getSettings()
+  if (isUpdateRestarting()) return
   const hideForThisLaunch =
     urlRequestsNoGui(url) ||
     GlobalConfig.get().getSettings().hideWindowOnProtocolLaunch === true
@@ -166,6 +169,7 @@ async function handleLaunch(url: URL) {
     title: title,
     icon: windowIcon
   })
+  if (isUpdateRestarting()) return
   if (response === 0) {
     if (isCLINoGui || hideForThisLaunch) {
       logInfo(

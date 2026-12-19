@@ -113,6 +113,16 @@ it.each(['unmatched', 'ignored', 'error'] as const)(
   }
 )
 
+it('accepts only fixed-length hashed keys for a negative lookup', async () => {
+  const info = { status: 'unmatched' as const, revision: 8 }
+  const lookupKey = createHash('sha256').update('a local query').digest('hex')
+  await cache.write(id, { info, lookupKey })
+  await expect(
+    cache.write(id, { info, lookupKey: 'a local query' })
+  ).rejects.toThrow()
+  expect(await cache.read(id)).toEqual({ info, lookupKey })
+})
+
 it.each(['disabled', 'pending'] as const)(
   'rejects a temporary %s state and keeps the good record',
   async (status) => {

@@ -37,8 +37,11 @@ import {
 import { queueInstall } from './officialQueue'
 import { pathIsLocal, steamManaged } from './nativeValidation'
 
+export { hasRunningLaunches } from 'backend/launcher'
+
 export {
   controlTask,
+  hasActiveTransfers,
   listTasks,
   subscribeTasks,
   setDownloadLimit

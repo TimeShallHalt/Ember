@@ -283,8 +283,6 @@ export class NativeSettings {
       case 'license':
         await showLicense(this.window)
         return
-      case 'check-updates':
-        return `Ember ${app.getVersion()}. This build has no update channel configured.`
       default:
         throw new Error('Unknown native action.')
     }

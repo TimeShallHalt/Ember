@@ -312,6 +312,8 @@ export function EmberProvider({
   const state: EmberState = {
     ...library,
     ...services,
+    appUpdate: data.appUpdate,
+    databaseUpdate: data.databaseUpdate,
     primary,
     settings,
     isDemo: mode === 'mock',
