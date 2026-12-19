@@ -5,6 +5,8 @@
  * are scraped once and cached rather than pinned.
  */
 import type { GameSummary } from 'common/types/ember'
+import { CatalogError } from './astralCatalogError'
+import { catalogCards } from './astralCards'
 
 const SITE = 'https://astralgames.net'
 const PEARCRYPT = 'https://pearcrypt.lol'
@@ -55,8 +57,6 @@ export async function astralFetch(
   return res
 }
 
-const unavailable = 'Could not load the AstralGames catalog. Try again later.'
-
 async function catalogText(response: Response, signal: AbortSignal) {
   const maxBytes = 4 * 1024 * 1024
   if (
@@ -65,7 +65,9 @@ async function catalogText(response: Response, signal: AbortSignal) {
     Number(response.headers.get('content-length')) > maxBytes
   ) {
     await response.body?.cancel()
-    throw new Error(unavailable)
+    if (response.status === 429) throw new CatalogError('rate')
+    if ([401, 403].includes(response.status)) throw new CatalogError('denied')
+    throw new CatalogError(response.ok ? 'format' : 'unavailable')
   }
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -77,7 +79,7 @@ async function catalogText(response: Response, signal: AbortSignal) {
       const { done, value } = await reader.read()
       if (done) return text + decoder.decode()
       bytes += value.byteLength
-      if (bytes > maxBytes) throw new Error(unavailable)
+      if (bytes > maxBytes) throw new CatalogError('format')
       text += decoder.decode(value, { stream: true })
     }
   } finally {
@@ -127,7 +129,7 @@ async function searchAction(
       return id
     }
   }
-  throw new Error(unavailable)
+  throw new CatalogError('format')
 }
 
 function artwork(value: unknown) {
@@ -142,120 +144,263 @@ function artwork(value: unknown) {
   return undefined
 }
 
-function searchGame(input: unknown): AstralGame | undefined {
-  if (!input || typeof input !== 'object') return
-  const row = input as Record<string, unknown>
+function searchGame(
+  row: Record<string, unknown>,
+  explicit: boolean
+): AstralGame | undefined {
+  const slug = row.slug ?? row.game_slug ?? row.gameSlug
+  const name = row.name ?? row.title ?? row.game_name ?? row.gameName
   if (
-    typeof row.slug !== 'string' ||
-    !/^[a-z0-9][a-z0-9_-]{0,199}$/i.test(row.slug) ||
-    typeof row.name !== 'string' ||
-    !row.name.trim() ||
-    row.name.length > 512
+    typeof slug !== 'string' ||
+    !/^[a-z0-9][a-z0-9_-]{0,199}$/i.test(slug) ||
+    /^(constructor|prototype)$/i.test(slug) ||
+    typeof name !== 'string' ||
+    !name.trim() ||
+    name.length > 512 ||
+    /\p{Cc}/u.test(name)
   )
     return
+  const steam =
+    row.steam_id ??
+    row.steamId ??
+    row.steam_app_id ??
+    row.steamAppId ??
+    row.steam_appid
   const id =
-    typeof row.steam_id === 'number' || typeof row.steam_id === 'string'
-      ? String(row.steam_id)
-      : ''
+    typeof steam === 'number' || typeof steam === 'string' ? String(steam) : ''
   const steamId =
     /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 0xffffffff ? id : undefined
   const platforms = Array.isArray(row.platforms)
-    ? row.platforms.filter(
-        (p): p is string => typeof p === 'string' && p.length <= 32
-      )
+    ? row.platforms
+        .slice(0, 16)
+        .filter(
+          (p): p is string =>
+            typeof p === 'string' && /^[a-z0-9 _-]{1,32}$/i.test(p)
+        )
+        .map((p) => p.trim().toLowerCase())
+        .filter(Boolean)
     : []
+  const file = row.file_size ?? row.fileSize
   const size =
-    typeof row.file_size === 'string' ? parseSize(row.file_size) : undefined
+    typeof file === 'string' &&
+    file.length <= 64 &&
+    /^\d+(?:\.\d+)?\s*[KMGT]?B$/i.test(file.trim())
+      ? parseSize(file.trim())
+      : (row.sizeBytes ?? row.size_bytes ?? file)
+  const sizeBytes =
+    typeof size === 'number' && Number.isSafeInteger(size) && size > 0
+      ? size
+      : undefined
+  const image = (value: unknown) =>
+    typeof value === 'string' && value.trim() && !value.startsWith('$')
+      ? artwork(value)
+      : undefined
+  const cover = image(
+    row.cover_image ?? row.coverImage ?? row.cover_url ?? row.coverUrl
+  )
+  const header = image(
+    row.header_image ??
+      row.headerImage ??
+      row.header_url ??
+      row.headerUrl ??
+      row.capsuleUrl
+  )
+  // A category or navigation link may also have a slug and a title. Outside
+  // an explicit game field, insist on a game-specific part of the model.
+  if (
+    !explicit &&
+    !steamId &&
+    !sizeBytes &&
+    !(cover && header) &&
+    !platforms.some((p) => /^(windows|linux|macos|mac|win32)$/.test(p))
+  )
+    return
   return {
-    slug: row.slug,
-    title: row.name.trim(),
+    slug,
+    title: name.trim(),
     steamId,
     containerId: '',
     platforms: platforms.length ? platforms : ['windows'],
-    sizeBytes: Number.isSafeInteger(size) ? size : undefined,
-    coverUrl: artwork(row.cover_image) || steamArt(steamId, 'library_600x900'),
-    capsuleUrl: artwork(row.header_image) || steamArt(steamId, 'header')
+    sizeBytes,
+    coverUrl: cover || steamArt(steamId, 'library_600x900'),
+    capsuleUrl: header || steamArt(steamId, 'header')
   }
 }
 
-/** Read the same game rows from JSON, a streamed RSC response, or data
- * embedded in the initial search page. Never evaluate page scripts. */
-function catalogRows(text: string, limit: number): AstralGame[] | undefined {
-  const rows: unknown[] = []
-  const embedded: string[] = []
+function catalogModels(text: string) {
+  const models = new Map<string, unknown>()
+  const frames: string[] = []
+  // Flight frames are pieces of one stream, including when a JSON string or
+  // a row identifier straddles two scripts. Only decode JSON string literals.
   for (const match of text.matchAll(
-    /self\.__next_f\.push\(\[1,\s*("(?:[^"\\]|\\.)*")\s*\]\)/g
+    /\b(?:self|window)\.__next_f\.push\(\s*\[\s*1\s*,\s*("(?:[^"\\]|\\.)*")\s*\]\s*\)/g
   )) {
+    if (frames.length >= 4096) break
     try {
-      embedded.push(JSON.parse(match[1]) as string)
+      frames.push(JSON.parse(match[1]) as string)
     } catch {
-      // Another frame can still contain a complete result.
+      // A malformed frame need not invalidate later rows.
     }
   }
-  for (const raw of (embedded.length ? embedded.join('') : text).split('\n')) {
-    const body = raw.trim().replace(/^[\da-f]+:\s*/i, '')
-    if (!body.startsWith('{') && !body.startsWith('[')) continue
+  const stream = (frames.length ? frames.join('') : text).trim()
+  if (stream.startsWith('{') || stream.startsWith('[')) {
     try {
-      rows.push(JSON.parse(body))
+      models.set('', JSON.parse(stream) as unknown)
+      return models
     } catch {
-      // Ignore incomplete and non-data frames.
+      // A stream can also contain multiple newline-separated JSON values.
     }
   }
+  if (stream.startsWith('<')) return models
+  let budget = 4096
+  for (const [, id, body] of stream.matchAll(
+    /^[ \t]*(?:([a-f0-9]{1,8}):[ \t]*J?)?([[{][^\r\n]*)/gim
+  )) {
+    if (--budget < 0) break
+    try {
+      models.set(id?.toLowerCase() ?? '#' + budget, JSON.parse(body) as unknown)
+    } catch {
+      // Skip non-model rows and incomplete fragments.
+    }
+  }
+  return models
+}
+
+const gameField =
+  /^(?:game|games|gameData|gameList|gamesData|gameInfo|gameDetails|gameCard|[a-z]{1,32}Games)$/i
+const wrapper =
+  /^(?:data|props|children|results|items|rows|node|nodes|edges|pages|list|entries|value|cards|content)$/i
+const unrelated =
+  /^(?:categories|genres|tags|navigation|links|users|authors|publishers|platforms|metadata|menu|__proto__|constructor|prototype)$/i
+
+/** Extract catalog rows from JSON or Flight models without executing scripts. */
+export function catalogRows(
+  text: string,
+  limit: number
+): AstralGame[] | undefined {
+  if (
+    !text ||
+    text.length > 4 * 1024 * 1024 ||
+    !Number.isFinite(limit) ||
+    limit < 1
+  )
+    return
+  const models = catalogModels(text)
+  const count = Math.min(100, Math.floor(limit))
   const games = new Map<string, AstralGame>()
-  let empty = false
-  // Some pages wrap the list in layout data instead of a top-level object.
-  for (let i = 0; i < rows.length && i < 5000; i++) {
-    const row = rows[i]
-    if (!row || typeof row !== 'object') continue
-    if ('games' in row && Array.isArray(row.games)) {
-      if (!row.games.length) empty = true
-      for (const value of row.games) {
-        const game = searchGame(value)
-        if (game) games.set(game.slug, game)
-        if (games.size >= limit) return [...games.values()]
-      }
-    } else {
-      for (const value of Object.values(row)) {
-        if (rows.length >= 5000) break
-        if (value && typeof value === 'object') rows.push(value)
-      }
+  const seen = new Map<object, boolean>()
+  let budget = 12000
+  const root = models.get('')
+  let empty = Array.isArray(root) && root.length === 0
+
+  function visit(value: unknown, explicit: boolean, depth: number) {
+    if (--budget < 0 || depth > 32 || games.size >= count) return
+    if (typeof value === 'string') {
+      // A list and its individual game props can arrive in separate rows.
+      const ref = /^\$(?:L|@)?([0-9a-f]{1,8})$/i.exec(value)
+      if (ref) visit(models.get(ref[1].toLowerCase()), explicit, depth + 1)
+      return
     }
+    if (!value || typeof value !== 'object') return
+    // A later explicit game prop can identify a previously unlabelled row.
+    if (seen.has(value) && (!explicit || seen.get(value))) return
+    seen.set(value, explicit)
+    if (Array.isArray(value)) {
+      if (explicit && !value.length) empty = true
+      for (const child of value) {
+        if (budget <= 0 || games.size >= count) break
+        visit(child, explicit, depth + 1)
+      }
+      return
+    }
+    const row = value as Record<string, unknown>
+    const game = searchGame(row, explicit)
+    if (game) {
+      if (!games.has(game.slug)) games.set(game.slug, game)
+      return
+    }
+    for (const key in row) {
+      if (budget <= 0 || games.size >= count) break
+      if (unrelated.test(key)) continue
+      const field = key.replaceAll('_', '')
+      visit(
+        row[key],
+        gameField.test(field) || (explicit && wrapper.test(field)),
+        depth + 1
+      )
+    }
+  }
+  for (const model of models.values()) {
+    if (budget <= 0 || games.size >= count) break
+    visit(model, false, 0)
   }
   return games.size || empty ? [...games.values()] : undefined
 }
 
-export async function astralSearch(
-  query: string,
-  limit = 24,
-  signal?: AbortSignal
+/** Only follow same-site redirects of public, credential-free page requests.
+ * Never forward a search term or a server action to a redirect target. */
+async function catalogPage(path: string, signal: AbortSignal) {
+  let url = new URL(path, SITE)
+  for (let hop = 0; hop <= 2; hop++) {
+    signal.throwIfAborted()
+    const response = await astralFetch(url.href, {
+      signal,
+      credentials: 'omit',
+      redirect: 'manual',
+      headers: { accept: 'text/html,application/xhtml+xml,application/json' }
+    })
+    if (path === '/' && [404, 410].includes(response.status)) {
+      await response.body?.cancel()
+      return ''
+    }
+    if (![301, 302, 303, 307, 308].includes(response.status))
+      return catalogText(response, signal)
+    await response.body?.cancel()
+    const location = response.headers.get('location')
+    const next = location && URL.parse(location, url)
+    if (!next || next.origin !== SITE || next.username || next.password)
+      throw new CatalogError('unavailable')
+    url = next
+  }
+  throw new CatalogError('unavailable')
+}
+
+function browseRows(page: string, count: number) {
+  const rows = catalogRows(page, count)
+  if (rows?.length) return rows
+  const cards = catalogCards(page, count)
+  return cards.length ? cards : rows
+}
+
+async function queryCatalog(
+  term: string,
+  count: number,
+  deadline: AbortSignal
 ): Promise<AstralGame[]> {
-  const timeout = AbortSignal.timeout(15_000)
-  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
-  const options = {
-    signal: deadline,
-    credentials: 'omit',
-    redirect: 'error'
-  } as const
-  const term = query.trim()
-  const count = Math.max(1, Math.min(100, Math.floor(limit)))
+  if (!term) {
+    // A search page may require a title or contain no games. Browse the
+    // landing page first, without depending on a blank search action.
+    const home = await catalogPage('/', deadline)
+    const listings = browseRows(home, count)
+    if (listings) return listings
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     deadline.throwIfAborted()
     let action =
       Date.now() - actionCache.at < ACTION_TTL ? actionCache.id : undefined
-    if (!action || !term) {
-      const url = new URL('/search', SITE)
-      // Discovery needs the search page. Keep the user's query in the POST.
-      if (term) url.searchParams.set('q', 'a')
-      const page = await catalogText(
-        await astralFetch(url.href, options),
-        deadline
-      )
-      const initial = catalogRows(page, count)
-      if (initial?.length && !term) return initial
+    if (!action || (!term && !attempt)) {
+      // Discovery uses a fixed public URL. Keep the user's query in the POST.
+      const page = await catalogPage(term ? '/search?q=a' : '/search', deadline)
+      if (!term) {
+        const initial = browseRows(page, count)
+        if (initial) return initial
+      }
       action ??= await searchAction(page, deadline)
     }
     const response = await astralFetch(SITE + '/search', {
-      ...options,
+      signal: deadline,
+      credentials: 'omit',
+      redirect: 'error',
       method: 'POST',
       headers: {
         'next-action': action,
@@ -272,10 +417,30 @@ export async function astralSearch(
       continue
     }
     const result = catalogRows(await catalogText(response, deadline), count)
-    if (result && (result.length || term)) return result
+    if (result) return result
     break
   }
-  throw new Error(unavailable)
+  throw new CatalogError('format')
+}
+
+export async function astralSearch(
+  query: string,
+  limit = 24,
+  signal?: AbortSignal
+): Promise<AstralGame[]> {
+  const timeout = AbortSignal.timeout(15_000)
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const count = Math.max(1, Math.min(100, Math.floor(limit)))
+  try {
+    const games = await queryCatalog(query.trim(), count, deadline)
+    deadline.throwIfAborted()
+    return games
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (timeout.aborted) throw new CatalogError('timeout')
+    if (error instanceof CatalogError) throw error
+    throw new CatalogError('network')
+  }
 }
 
 /** `metro-warp`, a full URL, or an exact title all resolve to a slug. */

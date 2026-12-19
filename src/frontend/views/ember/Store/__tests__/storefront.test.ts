@@ -59,7 +59,7 @@ describe('public store catalog', () => {
     }))
     for (const status of [
       { syncing: true },
-      { syncError: 'Store unavailable.' }
+      { catalogError: 'Store unavailable.' }
     ]) {
       const store = storeSections(
         [{ ...account, ...status }],

@@ -20,6 +20,7 @@ import { LocalDetection } from '../localDetection'
 import { hasActiveTransfers, hasRunningLaunches, listTasks } from '../official'
 import { EmberRuntime } from '../runtime'
 import { allProviders, getProvider } from '../registry'
+import { CatalogError } from '../astralCatalogError'
 import { SteamSignInError } from '../steamAuth'
 import { SteamSyncError } from '../steamErrors'
 import type { Provider } from '../types'
@@ -662,31 +663,101 @@ describe('provider account and library refresh', () => {
         { ...steamGame, id: 'foreign' }
       ])
       .mockRejectedValueOnce(new Error('Private upstream details'))
-      .mockResolvedValueOnce([offer])
+      .mockResolvedValue([offer])
     await runtime.refresh('astral')
     expect((await runtime.snapshot()).games).toEqual([installed, offer])
 
     const updated = { ...installed, title: 'New local title' }
     store.listLibrary.mockResolvedValue([updated])
+    await jest.advanceTimersByTimeAsync(1000)
     await runtime.refresh('astral')
     const failed = await runtime.snapshot()
-    expect(failed.accounts[0].syncError).toMatch(/catalog/i)
+    expect(failed.accounts[0].syncError).toBeUndefined()
+    expect(failed.accounts[0].catalogError).toBe(
+      new CatalogError('unavailable').message
+    )
     expect(failed).toMatchObject({
-      accounts: [{ connected: true }],
+      accounts: [{ connected: true, lastSync: Date.now() }],
       games: [updated, offer],
       entries: [entry],
       errors: []
     })
     await runtime.refresh('astral')
-    expect((await runtime.snapshot()).accounts[0].syncError).toBeUndefined()
+    const recovered = (await runtime.snapshot()).accounts[0]
+    expect(recovered.catalogError).toBeUndefined()
+    expect(recovered.syncError).toBeUndefined()
 
+    await jest.advanceTimersByTimeAsync(1000)
     store.listLibrary.mockRejectedValueOnce(new Error('Private disk details'))
     await runtime.refresh('astral')
     const local = await runtime.snapshot()
     expect(local.games).toEqual([updated, offer])
+    expect(local.accounts[0].lastSync).toBe(recovered.lastSync)
+    expect(local.accounts[0].catalogError).toBeUndefined()
     expect(local.accounts[0].syncError).toMatch(/storage|saved/i)
     expect(local.accounts[0].syncError).not.toMatch(/catalog|disk details/i)
     expect(local.errors).toEqual([])
+  })
+
+  it('recovers the saved library and public catalog independently without blocking title search', async () => {
+    const { runtime, store } = start('astral')
+    const offer = { ...astralGame, id: 'offer', installed: false }
+    const failure = new CatalogError('rate')
+    const reason = failure.message
+    failure.message = 'Private service details'
+    store.sync = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Private path'))
+      .mockResolvedValue(undefined)
+    store.search.mockRejectedValueOnce(failure).mockResolvedValueOnce([offer])
+
+    await runtime.refresh('astral')
+    const initial = (await runtime.snapshot()).accounts[0]
+    expect(initial.lastSync).toBeUndefined()
+    expect(initial.syncError).toMatch(/saved .*library/i)
+    expect(initial.catalogError).toBe(reason)
+    expect(await runtime.search('Example', 'astral')).toEqual([offer])
+    expect(store.search.mock.calls.at(-1)).toEqual([
+      'Example',
+      1,
+      expect.any(AbortSignal)
+    ])
+
+    store.listLibrary.mockResolvedValue([astralGame])
+    const catalog = Promise.withResolvers<GameSummary[]>()
+    store.search.mockReturnValueOnce(catalog.promise)
+    const retry = runtime.refresh('astral')
+    await jest.advanceTimersByTimeAsync(30)
+    const pending = await runtime.snapshot()
+    expect(pending.games).toEqual([astralGame])
+    expect(pending.accounts[0].syncError).toBeUndefined()
+    expect(pending.accounts[0].lastSync).toBeDefined()
+    expect(pending.accounts[0].catalogError).toBe(reason)
+
+    catalog.resolve([offer])
+    await retry
+    const recovered = await runtime.snapshot()
+    expect(recovered.accounts[0].catalogError).toBeUndefined()
+    expect(recovered.accounts[0].lastSync).toBe(pending.accounts[0].lastSync)
+    expect(recovered.games).toEqual([astralGame, offer])
+  })
+
+  it('does not report catalog recovery when only the saved library refreshed offline', async () => {
+    const { runtime, store, cached } = start('astral')
+    store.search.mockRejectedValueOnce(new CatalogError('timeout'))
+    await runtime.refresh('astral')
+    const failed = (await runtime.snapshot()).accounts[0]
+    const listener = jest.mocked(onConnectivityChange).mock.calls.at(-1)![0]
+    listener('offline')
+    await jest.advanceTimersByTimeAsync(1000)
+    cached.mockResolvedValue([astralGame])
+    await runtime.refresh('astral')
+    const offline = await runtime.snapshot()
+    expect(offline.games).toEqual([astralGame])
+    expect(offline.accounts[0].lastSync).toBe(Date.now())
+    expect(offline.accounts[0].syncError).toBeUndefined()
+    expect(offline.accounts[0].catalogError).toBe(failed.catalogError)
+    expect(store.search.mock.calls).toHaveLength(1)
   })
 
   it('skips Astral catalog traffic for isolated e2e profiles while still reading the library', async () => {

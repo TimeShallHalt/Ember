@@ -1,6 +1,7 @@
 const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { existsSync } = require('node:fs')
+const { homedir } = require('node:os')
 const {
   mkdir,
   readFile,
@@ -28,23 +29,36 @@ async function ensure({ target, url, sha256 }) {
   console.log('Verified', target)
 }
 
-// The WebView2 download helper is built from tools/ember-webview. Copy a
-// prebuilt binary from EMBER_WEBVIEW_EXE or the local cargo target, or build it
-// when cargo is available. Missing Rust is not fatal: direct downloads still
-// work and the helper can be provided later.
+// Rust includes source paths in panic locations even in release builds.
+// Let Cargo check the flags before reusing an existing target binary.
 async function prepareWebview() {
   if (process.platform !== 'win32') return
   const root = path.resolve(__dirname, '..')
   const dest = path.join(root, 'public/bin/x64/win32/ember-webview.exe')
   const source = path.join(root, 'tools/ember-webview')
-  const built = path.join(source, 'target/release/ember-webview.exe')
-  let file = [process.env.EMBER_WEBVIEW_EXE, built].find(
-    (candidate) => candidate && existsSync(candidate)
+  const target = path.resolve(source, process.env.CARGO_TARGET_DIR || 'target')
+  const built = path.join(target, 'release/ember-webview.exe')
+  const home = homedir()
+  const cargo = path.resolve(
+    source,
+    process.env.CARGO_HOME || path.join(home, '.cargo')
   )
-  if (!file) {
+  let file = process.env.EMBER_WEBVIEW_EXE
+  if (!file || !existsSync(file)) {
+    // Cargo's encoded separator keeps paths with spaces in a single argument.
+    const flags = [
+      process.env.CARGO_ENCODED_RUSTFLAGS ??
+        process.env.RUSTFLAGS?.trim().replace(/\s+/g, '\x1f'),
+      '--remap-path-prefix=' + home + '=/home/build',
+      '--remap-path-prefix=' + cargo + '=/cargo',
+      '--remap-path-prefix=' + root + '=/src'
+    ]
+      .filter(Boolean)
+      .join('\x1f')
     try {
-      execFileSync('cargo', ['build', '--release'], {
+      execFileSync('cargo', ['build', '--release', '--locked'], {
         cwd: source,
+        env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags },
         stdio: 'ignore',
         timeout: 600000
       })
@@ -55,11 +69,21 @@ async function prepareWebview() {
           (error.code || error.message) +
           '). Install Rust or set EMBER_WEBVIEW_EXE to include it.'
       )
-      return
+      file = [built, dest].find(existsSync)
+      if (!file) return
     }
   }
   const existing = await readFile(dest).catch(() => null)
   const bytes = await readFile(file)
+  if (
+    [home, cargo, root].some(
+      (prefix) =>
+        bytes.includes(prefix) || bytes.includes(Buffer.from(prefix, 'utf16le'))
+    )
+  )
+    throw new Error(
+      'WebView2 helper contains local build paths. Rebuild with Cargo.'
+    )
   if (existing && hash(existing) === hash(bytes)) return
   await mkdir(path.dirname(dest), { recursive: true })
   await writeFile(dest, bytes)

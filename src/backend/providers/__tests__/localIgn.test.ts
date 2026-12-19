@@ -53,7 +53,9 @@ describe('Local IGN data via Wikidata', () => {
     expect(init?.redirect).toBe('error')
     const headers = new Headers(init?.headers)
     expect(headers.get('Accept')).toBe('application/sparql-results+json')
-    expect(headers.get('User-Agent')).toContain('EmberGameLauncher/')
+    expect(headers.get('User-Agent')).toBe(
+      'EmberGameLauncher (https://github.com/TimeShallHalt/Ember)'
+    )
   })
 
   it('prefers a PC-specific score and upgrades legacy article URLs to HTTPS', async () => {
