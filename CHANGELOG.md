@@ -1,5 +1,10 @@
 # Changelog
 
+## preview-v3.0.0
+
+- Add the **Manifests** storefront: browse and search the Steam catalog and claim games for free through SteamTools manifest files written into Steam's `config/stplug-in` folder. The store has no account and installs and launches through the Steam client.
+- Keep the store plugin, Steam and Epic browsing, Heroic import and custom artwork changes from preview-v2.3.
+
 ## preview-v2.3.6
 
 - Keep the Manifests storefront changes from preview-v2.3.5.
