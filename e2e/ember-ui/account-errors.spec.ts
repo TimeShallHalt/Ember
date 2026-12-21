@@ -16,8 +16,7 @@ async function integrations(page: Page, inline = false) {
     ({ detail, inline }) => {
       const snapshot: EmberSnapshot = {
         accounts: [
-          { provider: 'steam', connected: true, capabilities: ['library'] },
-          { provider: 'astral', connected: true, capabilities: ['library'] }
+          { provider: 'steam', connected: true, capabilities: ['library'] }
         ],
         settings: { onboardingComplete: true, steamApiKeySaved: true },
         games: [],
@@ -92,7 +91,7 @@ for (const operation of ['save', 'removal']) {
   )
 }
 
-for (const name of ['Steam', 'AstralGames', 'Refresh library']) {
+for (const name of ['Steam', 'Refresh library']) {
   test(name + ' does not display raw IPC failures', async ({ page }) => {
     await integrations(page)
     if (name === 'Refresh library') {
@@ -125,118 +124,4 @@ test('repeated account errors stay inline and clear after a successful sync', as
   }
   await sync.click()
   await expect(page.getByRole('alert')).toHaveCount(0)
-})
-
-const catalogError = 'Could not refresh the AstralGames catalog.'
-const lastSync = '2026-02-18T16:20:00.000Z'
-
-async function astralLibrary(page: Page, syncError?: string) {
-  const snapshot: EmberSnapshot = {
-    accounts: [
-      {
-        provider: 'astral',
-        connected: true,
-        disconnectable: false,
-        capabilities: ['library', 'store', 'search', 'launch'],
-        lastSync: Date.parse(lastSync),
-        catalogError,
-        syncError
-      }
-    ],
-    settings: { onboardingComplete: true },
-    games: [
-      {
-        provider: 'astral',
-        id: 'saved',
-        title: 'Saved Game',
-        installed: true,
-        owned: true,
-        tags: []
-      }
-    ],
-    entries: [
-      {
-        provider: 'astral',
-        gameId: 'saved',
-        installed: true,
-        playtimeMinutes: 0,
-        collections: [],
-        favorite: false,
-        updateAvailable: false
-      }
-    ],
-    downloads: [],
-    running: []
-  }
-  await page.addInitScript((data) => {
-    let notify: (data: EmberSnapshot) => void
-    const bridge: Partial<EmberBridge> = {
-      snapshot: () => Promise.resolve(structuredClone(data)),
-      onChange(listener) {
-        notify = listener
-        return () => undefined
-      },
-      search(query, provider) {
-        if (provider !== 'astral' || query !== 'harbor')
-          return Promise.reject(new Error('Expected an AstralGames search.'))
-        return Promise.resolve([
-          {
-            provider,
-            id: 'harbor',
-            title: 'Harbor City',
-            installed: false,
-            owned: false,
-            tags: []
-          }
-        ])
-      },
-      refresh(provider) {
-        if (provider !== 'astral')
-          return Promise.reject(new Error('Expected an AstralGames refresh.'))
-        data.accounts[0].catalogError = undefined
-        notify(structuredClone(data))
-        return Promise.resolve()
-      }
-    }
-    Object.defineProperty(window, 'ember', { value: bridge })
-  }, snapshot)
-  await page.goto('/#/settings/integrations')
-  return page.getByRole('article', { name: 'AstralGames' })
-}
-
-test('a failed AstralGames catalog keeps the saved sync time, installations and scoped search available', async ({
-  page
-}) => {
-  const row = await astralLibrary(page)
-  await expect(row.locator('time')).toHaveAttribute('datetime', lastSync)
-  await expect(row).toContainText('Last sync')
-  await expect(row).not.toContainText('Not synced yet')
-  await expect(row.getByRole('alert')).toHaveCount(0)
-
-  await page.goto('/#/store/astral')
-  const notice = page.getByRole('status').filter({ hasText: catalogError })
-  const installed = page
-    .getByRole('region', { name: 'Installed' })
-    .getByRole('link', { name: 'Saved Game, AstralGames, Installed' })
-  await expect(notice).toBeVisible()
-  await expect(installed).toBeVisible()
-  await expect(page.getByText('No titles loaded yet.')).toHaveCount(0)
-  const browse = page.getByRole('region', { name: 'Browse games' })
-  await browse
-    .getByRole('searchbox', { name: 'Search AstralGames' })
-    .fill('harbor')
-  await browse.getByRole('button', { name: 'Search store' }).click()
-  await expect(browse.getByRole('link', { name: /Harbor City/ })).toBeVisible()
-  await notice.getByRole('button', { name: 'Retry' }).click()
-  await expect(notice).toHaveCount(0)
-  await expect(installed).toBeVisible()
-})
-
-test('a saved-library error stays visible in AstralGames settings during a catalog outage', async ({
-  page
-}) => {
-  const message = 'Could not read your saved AstralGames installations.'
-  const row = await astralLibrary(page, message)
-  await expect(row.getByRole('alert')).toHaveText(message)
-  await expect(row.locator('time')).toHaveAttribute('datetime', lastSync)
 })

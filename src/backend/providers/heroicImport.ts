@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { access, readFile } from 'node:fs/promises'
+import { access, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { addLocalGame } from './official'
@@ -12,10 +12,6 @@ const configDirs = () => {
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA
     if (appData) dirs.push(join(appData, 'heroic'))
-    if (process.env.LOCALAPPDATA)
-      dirs.push(
-        join(process.env.LOCALAPPDATA, 'Programs', 'heroic', 'resources')
-      )
   } else {
     const xdg = process.env.XDG_CONFIG_HOME
     dirs.push(join(xdg || join(home, '.config'), 'heroic'))
@@ -48,6 +44,7 @@ function entriesFromJson(raw: unknown): Json[] {
   if (Array.isArray(raw)) return raw.filter(isJson)
   if (!isJson(raw)) return []
   if (Array.isArray(raw.installed)) return raw.installed.filter(isJson)
+  if (Array.isArray(raw.library)) return raw.library.filter(isJson)
   if (Array.isArray(raw.games)) return raw.games.filter(isJson)
   // Heroic stores most installed lists as an object keyed by app name.
   return Object.values(raw).filter(isJson)
@@ -55,6 +52,8 @@ function entriesFromJson(raw: unknown): Json[] {
 
 async function readJson(file: string): Promise<unknown> {
   try {
+    const info = await stat(file)
+    if (!info.isFile() || info.size > maxFileBytes) return undefined
     const raw = await readFile(file)
     if (raw.byteLength > maxFileBytes) return undefined
     return JSON.parse(raw.toString('utf8'))
@@ -78,15 +77,20 @@ function installedEntry(value: Json, base: string): InstalledEntry | undefined {
     text(value.executable) ??
     text(value.exec) ??
     text(install?.exec)
-  const rawPath = text(value.install_path) ?? text(value.path) ?? base
+  const rawPath =
+    text(install?.install_path) ??
+    text(value.install_path) ??
+    text(value.path) ??
+    base
   const rawTitle = text(value.title) ?? text(value.name)
-  const appName = text(value.app_name) ?? text(value.id)
+  const appName = text(value.app_name) ?? text(value.appName) ?? text(value.id)
   const platform = text(install?.platform) ?? text(value.platform)
   // Sideloaded desktop entries point at a launcher, not the game binary.
   if (
-    rawExecutable &&
-    /\.desktop$/i.test(rawExecutable) &&
-    !text(install?.executable)
+    !rawExecutable ||
+    /\.desktop$/i.test(rawExecutable) ||
+    value.is_dlc ||
+    install?.is_dlc
   )
     return undefined
   const directory = rawPath
@@ -94,8 +98,7 @@ function installedEntry(value: Json, base: string): InstalledEntry | undefined {
       ? rawPath
       : resolve(base, rawPath)
     : base
-  const candidate = rawExecutable ?? rawPath
-  if (!candidate) return undefined
+  const candidate = rawExecutable
   const executable = isAbsolute(candidate)
     ? normalize(candidate)
     : resolve(directory, candidate)
@@ -111,7 +114,7 @@ function installedEntry(value: Json, base: string): InstalledEntry | undefined {
 async function titlesFrom(file: string): Promise<Map<string, string>> {
   const titles = new Map<string, string>()
   for (const entry of entriesFromJson(await readJson(file))) {
-    const id = text(entry.app_name) ?? text(entry.id)
+    const id = text(entry.app_name) ?? text(entry.appName) ?? text(entry.id)
     const title = text(entry.title) ?? text(entry.name)
     if (id && title && !titles.has(id)) titles.set(id, title)
   }
@@ -126,12 +129,19 @@ async function collectCandidates(config: string): Promise<InstalledEntry[]> {
     base?: string
   }[] = [
     {
+      installed: join(config, 'legendaryConfig', 'legendary', 'installed.json'),
+      libraries: [join(config, 'store_cache', 'legendary_library.json')]
+    },
+    {
       installed: join(config, 'legendary', 'installed.json'),
       libraries: [join(config, 'legendary', 'library.json')]
     },
     {
       installed: join(config, 'gog_store', 'installed.json'),
-      libraries: [join(config, 'gog_store', 'library.json')]
+      libraries: [
+        join(config, 'gog_store', 'library.json'),
+        join(config, 'store_cache', 'gog_library.json')
+      ]
     },
     {
       installed: join(config, 'nile_config', 'nile', 'installed.json'),
@@ -162,15 +172,6 @@ async function collectCandidates(config: string): Promise<InstalledEntry[]> {
             for (const [id, title] of await titlesFrom(library))
               if (!titles.has(id)) titles.set(id, title)
           }
-          await Promise.all(
-            sources
-              .flatMap((other) => other.libraries)
-              .filter((library) => !source.libraries.includes(library))
-              .map(async (library) => {
-                for (const [id, title] of await titlesFrom(library))
-                  if (!titles!.has(id)) titles!.set(id, title)
-              })
-          )
         }
         entry.title = titles.get(entry.appName)
       }

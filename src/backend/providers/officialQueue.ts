@@ -17,11 +17,6 @@ import type {
 } from 'common/types/ember'
 import { bytes } from './officialData'
 import { jobKey } from './officialScheduler'
-import {
-  controlAstralTask,
-  listAstralTasks,
-  subscribeAstralTasks
-} from './astralTasks'
 import type { InstallEvent } from './types'
 
 export {
@@ -82,9 +77,7 @@ export function subscribeTasks(listener: () => void) {
     onChange()
   }
   listeners.add(listener)
-  const unsubscribeAstral = subscribeAstralTasks(listener)
   return () => {
-    unsubscribeAstral()
     listeners.delete(listener)
     if (listeners.size) return
     unsubscribe?.()
@@ -193,21 +186,13 @@ export function listTasks() {
     const task = asTask(job, tasks.size + 1, phase)
     if (task && !tasks.has(task.id)) tasks.set(task.id, task)
   }
-  const astral = listAstralTasks()
-  return [
-    ...tasks.values(),
-    ...astral.map((task, index) => ({
-      ...task,
-      queuePosition: tasks.size + index + 1
-    }))
-  ]
+  return [...tasks.values()]
 }
 
 export function controlTask(
   id: string,
   action: 'pause' | 'resume' | 'cancel' | 'prioritize'
 ): Promise<void> {
-  if (id.startsWith('astral:')) return controlAstralTask(id, action)
   const preparing = pending.get(id)
   if (preparing && action === 'cancel') {
     preparing.state = 'cancelled'

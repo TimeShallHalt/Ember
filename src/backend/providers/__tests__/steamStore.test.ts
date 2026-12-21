@@ -1,5 +1,7 @@
 import { dirSync, type DirResult } from 'tmp'
-import { app, safeStorage, shell } from 'electron'
+import { app, safeStorage } from 'electron'
+import { openStoreWindow } from '../storeWindow'
+jest.mock('../storeWindow', () => ({ openStoreWindow: jest.fn() }))
 import * as library from '../steamLibrary'
 import { createSteamProvider } from '../steam'
 
@@ -276,7 +278,7 @@ describe('Steam public store', () => {
     await expect(provider.getDetail('abc')).rejects.toThrow(
       'missing from your Steam library'
     )
-    const open = jest.spyOn(shell, 'openExternal').mockResolvedValue()
+    const open = openStoreWindow
     await provider.buy?.('1145350')
     expect(open).toHaveBeenCalledWith(
       'https://store.steampowered.com/app/1145350/'

@@ -218,9 +218,7 @@ export function AccountSwitcher() {
               onClick={() => {
                 setConfirm(false)
                 void Promise.all(
-                  disconnectable.map((account) =>
-                    disconnect(account.provider)
-                  )
+                  disconnectable.map((account) => disconnect(account.provider))
                 )
               }}
             >

@@ -189,3 +189,40 @@ describe('primary game action', () => {
     expect(library.wishlisted(second)).toBe(false)
   })
 })
+
+test('library edits survive refresh, stay provider-specific and preserve the source', () => {
+  const snapshot = {
+    ...emptySnapshot,
+    games: [
+      { ...game, logoUrl: 'logo' },
+      { ...game, provider: 'steam' as const }
+    ]
+  }
+  const prefs = {
+    ...emptyPreferences,
+    edits: {
+      'epic:a': {
+        title: 'Custom',
+        coverUrl: 'https://example.com/art.jpg',
+        tags: ['New'],
+        installed: true
+      }
+    }
+  }
+  const result = indexLibrary(
+    snapshot,
+    JSON.parse(JSON.stringify(prefs)) as typeof prefs
+  )
+  expect(result.games[0]).toMatchObject({
+    title: 'Custom',
+    tags: ['New'],
+    coverUrl: 'https://example.com/art.jpg',
+    logoUrl: undefined,
+    installed: false
+  })
+  expect(result.games[1]).toEqual(snapshot.games[1])
+  expect(indexLibrary(snapshot, emptyPreferences).games[0]).toEqual({
+    ...game,
+    logoUrl: 'logo'
+  })
+})

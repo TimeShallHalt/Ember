@@ -39,7 +39,7 @@ import { focusInstalledGame } from './nativeFocus'
 import { readLaunchSettings, writeLaunchSettings } from './nativeGame'
 import { scanLibrary, showFolder } from './nativeLibrary'
 import { gameId, searchText } from './nativeValidation'
-import { catalogErrorMessage } from './astralCatalogError'
+import { catalogErrorMessage } from './catalogError'
 import { SteamSignInError } from './steamAuth'
 import { steamSyncMessage } from './steamErrors'
 
@@ -111,7 +111,7 @@ export class EmberRuntime {
     private readonly changed: (snapshot: EmberSnapshot) => void,
     private readonly managersReady: Promise<unknown> = Promise.resolve()
   ) {
-    registerBuiltins()
+    registerBuiltins(appFolder)
     this.settings = new NativeSettings(window)
     this.metadata = new LocalMetadata(appFolder, () => this.notify(120))
     this.updates.start(this.online)
@@ -184,11 +184,14 @@ export class EmberRuntime {
 
   private warm(group: 'all' | 'managed' | 'independent') {
     for (const provider of allProviders()) {
-      const independent = provider.id === 'steam' || provider.id === 'astral'
+      const independent =
+        provider.id === 'steam' || provider.id.startsWith('plugin-')
       if (group !== 'all' && (group === 'independent') !== independent) continue
       const current = this.state.get(provider.id)
       if (
-        (!current?.account.connected && provider.id !== 'steam') ||
+        (!current?.account.connected &&
+          provider.id !== 'steam' &&
+          provider.id !== 'epic') ||
         this.busy.has(provider.id)
       )
         continue
@@ -259,16 +262,12 @@ export class EmberRuntime {
     const previous = this.state.get(provider.id)
     const ids = new Set(games.map(({ id }) => id))
     const catalog =
-      refreshed.connected || provider.id === 'steam'
+      refreshed.connected || provider.id === 'steam' || provider.id === 'epic'
         ? (previous?.catalog || []).filter((game) => !ids.has(game.id))
         : []
     this.state.set(provider.id, {
       account: {
         ...refreshed,
-        // The public store has no remote account to report a sync time.
-        ...(provider.id === 'astral' && {
-          lastSync: previous?.account.lastSync
-        }),
         providerName: provider.displayName,
         capabilities: [...provider.capabilities]
       },
@@ -322,8 +321,9 @@ export class EmberRuntime {
     if (
       !current ||
       !this.online ||
-      (provider.id === 'astral' && process.env.CI === 'e2e') ||
-      (!current.account.connected && provider.id !== 'steam') ||
+      (!current.account.connected &&
+        provider.id !== 'steam' &&
+        provider.id !== 'epic') ||
       !provider.capabilities.has('store')
     )
       return
@@ -331,17 +331,14 @@ export class EmberRuntime {
       const games = await provider.search('', 1)
       if (this.state.get(provider.id) !== current) return
       const ids = new Set(current.games.map((game) => game.id))
-      // An installable public listing can be marked owned without having a
-      // library record. Only the installed rows belong to the saved library.
       current.catalog = games.filter((game) => {
         if (game.provider !== provider.id || ids.has(game.id)) return false
-        if (game.owned && provider.id !== 'astral') return false
+        if (game.owned) return false
         ids.add(game.id)
         return true
       })
       this.catalogErrors.delete(provider.id)
     } catch (error) {
-      if (provider.id !== 'astral' && provider.id !== 'steam') throw error
       if (this.state.get(provider.id) === current)
         this.catalogErrors.set(provider.id, catalogErrorMessage(error))
     }
@@ -354,22 +351,13 @@ export class EmberRuntime {
     this.notify()
     try {
       const connected = this.state.get(provider.id)?.account.connected
-      if (
-        explicit &&
-        connected &&
-        provider.sync &&
-        (this.online || provider.id === 'astral')
-      ) {
-        if (provider.id !== 'astral' && provider.id !== 'steam')
+      if (explicit && connected && provider.sync && this.online) {
+        if (!provider.id.startsWith('plugin-') && provider.id !== 'steam')
           await this.managersReady
         await provider.sync()
       }
       await this.readLibrary(provider, this.online)
       this.syncErrors.delete(provider.id)
-      if (provider.id === 'astral' && explicit && connected) {
-        const current = this.state.get(provider.id)
-        if (current?.account.connected) current.account.lastSync = Date.now()
-      }
       if (
         this.online &&
         this.settings.current.autoUpdatePolicy === 'auto' &&
@@ -400,21 +388,12 @@ export class EmberRuntime {
         // A remote API outage must not hide newly installed Steam games.
         if (provider.listCachedLibrary)
           await this.readLibrary(provider).catch(() => undefined)
+        await this.catalog(provider)
         this.syncErrors.set(
           'steam',
           steamSyncMessage(error) ??
             'Could not refresh Steam. Check your connection and try again.'
         )
-        return
-      }
-      if (provider.id === 'astral') {
-        this.syncErrors.set(
-          'astral',
-          'Could not refresh the saved AstralGames library. Check your storage and try again.'
-        )
-        // A broken local profile should still allow browsing the catalog.
-        this.notify()
-        await this.catalog(provider)
         return
       }
       this.errors.set(
@@ -426,9 +405,7 @@ export class EmberRuntime {
       this.busy.delete(provider.id)
       if (provider.id === 'steam' && this.steamKeyChanged) {
         this.steamKeyChanged = false
-        if (this.settings.current.steamApiKeySaved === false)
-          this.syncErrors.delete('steam')
-        else if (!this.window.isDestroyed()) void this.sync(provider, true)
+        if (!this.window.isDestroyed()) void this.sync(provider, true)
       }
       this.notify()
     }
@@ -476,6 +453,8 @@ export class EmberRuntime {
       this.notify()
     }
     if (connect) void this.sync(provider, false).catch(() => undefined)
+    else if (id === 'steam' || id === 'epic')
+      void this.catalog(provider).then(() => this.notify())
   }
 
   async search(input: string, scope?: ProviderId) {
@@ -492,9 +471,9 @@ export class EmberRuntime {
       providers.map(async (provider) => {
         if (
           signal.aborted ||
-          (provider.id === 'astral' && process.env.CI === 'e2e') ||
           (!this.state.get(provider.id)?.account.connected &&
-            provider.id !== 'steam') ||
+            provider.id !== 'steam' &&
+            provider.id !== 'epic') ||
           !provider.capabilities.has('search')
         )
           return []
@@ -706,7 +685,7 @@ export class EmberRuntime {
       this.syncErrors.delete('steam')
       if (this.state.get('steam')?.account.connected) {
         if (this.busy.has('steam')) this.steamKeyChanged = true
-        else if (patch.steamApiKey) void this.sync(getProvider('steam'), true)
+        else void this.sync(getProvider('steam'), true)
       }
     }
     setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)

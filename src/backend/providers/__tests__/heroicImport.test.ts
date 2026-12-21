@@ -159,4 +159,37 @@ describe('Heroic import', () => {
     expect(addLocal).toHaveBeenCalledWith(b, 'B Game')
     expect(addLocal).toHaveBeenCalledTimes(2)
   })
+
+  it('reads current Legendary caches and ignores directory-only and DLC records', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    process.env.APPDATA = temp.name
+    const config = join(temp.name, 'heroic')
+    const file = join(temp.name, 'Game.exe')
+    await touch(file)
+    await writeJson(
+      join(config, 'legendaryConfig', 'legendary', 'installed.json'),
+      {
+        game: {
+          app_name: 'game',
+          install_path: temp.name,
+          executable: 'Game.exe'
+        },
+        missing: { title: 'Directory', install_path: temp.name },
+        dlc: {
+          title: 'DLC',
+          is_dlc: true,
+          executable: join(temp.name, 'DLC.exe')
+        }
+      }
+    )
+    await writeJson(join(config, 'store_cache', 'legendary_library.json'), {
+      library: [{ app_name: 'game', title: 'Cached title' }]
+    })
+    expect(await importHeroicGames()).toEqual({
+      found: 1,
+      added: 1,
+      skipped: 0
+    })
+    expect(addLocal).toHaveBeenCalledWith(file, 'Cached title')
+  })
 })

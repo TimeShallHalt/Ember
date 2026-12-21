@@ -1,3 +1,4 @@
+import { openStoreWindow } from '../storeWindow'
 import { EventEmitter } from 'node:events'
 import { authenticate, checkout } from '../officialWindows'
 import { GOGUser } from 'backend/storeManagers/gog/user'
@@ -136,5 +137,29 @@ it('cancels on window close and rejects checkout pages outside the selected stor
   ).rejects.toThrow('Invalid store page.')
   await checkout('epic', new URL('https://store.epicgames.com/p/example'))
   expect(windows[0].loaded).toBe('https://store.epicgames.com/p/example')
+  windows[0].destroy()
+})
+
+it('shares each store sign-in session and blocks unsafe Steam checkout navigation', async () => {
+  await expect(
+    openStoreWindow('https://store.steampowered.com.example.org/app/1/')
+  ).rejects.toThrow('Invalid store page.')
+  await expect(
+    openStoreWindow('https://store.steampowered.com/login/')
+  ).rejects.toThrow('Invalid store page.')
+  await openStoreWindow('https://store.steampowered.com/app/123/')
+  expect(windows[0].options.webPreferences).toMatchObject({
+    partition: 'persist:ember-steam',
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false
+  })
+  expect(windows[0].redirect('file:///test').preventDefault).toHaveBeenCalled()
+  expect(
+    windows[0].redirect('https://checkout.steampowered.com/').preventDefault
+  ).not.toHaveBeenCalled()
+  windows[0].destroy()
+  await checkout('epic', new URL('https://store.epicgames.com/p/example'))
+  expect(windows[0].options.webPreferences?.partition).toBe('persist:epic')
   windows[0].destroy()
 })

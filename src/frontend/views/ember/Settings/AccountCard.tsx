@@ -29,13 +29,12 @@ const badges: Partial<Record<Capability, string>> = {
 
 const summaries: Partial<Record<ProviderId, string>> = {
   steam:
-    'Installed games work without signing in. Syncing owned games requires a Web API key.',
+    'Installed games work without signing in. Connect Steam to sync owned games.',
   epic: 'Find and install your Epic games.',
   gog: 'Bring your GOG collection to Ember.',
   amazon: 'Play games claimed with Prime.',
   itchio: 'Bring your indie games into your library.',
-  humble: 'Import purchases from Humble Bundle.',
-  astral: 'Search and install games from AstralGames.'
+  humble: 'Import purchases from Humble Bundle.'
 }
 
 const priority = Object.keys(summaries)
@@ -78,7 +77,7 @@ function SteamKey({
     event.preventDefault()
     if (locked || !key.trim()) return
     if (!/^[a-f0-9]{32}$/i.test(key.trim())) {
-      setError('Enter all 32 characters of your key using 0–9 and A–F.')
+      setError('Enter all 32 characters of your key using 0â€“9 and Aâ€“F.')
       input.current?.focus()
       return
     }
@@ -101,10 +100,10 @@ function SteamKey({
       description={
         <>
           <span id="pref-key-help" role="status">
-            {saved ? 'Key set.' : 'Installed games work without a key.'}{' '}
+            {saved ? 'Key set.' : 'The Web API key is optional.'}{' '}
             {!connected && 'Connect Steam to import your library. '}
-            Syncing owned games requires a Web API key, a public Steam profile
-            and public game details.
+            Steam Store sign-in syncs owned games. An optional key adds playtime
+            using public game details.
           </span>{' '}
           <button
             type="button"
@@ -144,7 +143,7 @@ function SteamKey({
           variant="secondary"
           disabled={locked || !key.trim()}
         >
-          {saving ? 'Saving…' : 'Save key'}
+          {saving ? 'Savingâ€¦' : 'Save key'}
         </Button>
         {saved && (
           <Button
@@ -259,8 +258,7 @@ export function AccountCard({
           )}
           {compact && connected && needsKey && (
             <div className="pref-description">
-              Add a Web API key in Settings under Integrations to sync owned
-              games.
+              Owned games sync through Steam Store sign-in.
             </div>
           )}
         </div>
@@ -278,7 +276,7 @@ export function AccountCard({
               >
                 <RefreshCw size={14} aria-hidden="true" />
                 {pending === 'sync' || account.syncing
-                  ? 'Syncing…'
+                  ? 'Syncingâ€¦'
                   : 'Sync now'}
               </Button>
               {canDisconnect && (
@@ -288,7 +286,7 @@ export function AccountCard({
                   disabled={locked}
                   onClick={() => setConfirm(true)}
                 >
-                  {pending === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
+                  {pending === 'disconnect' ? 'Disconnectingâ€¦' : 'Disconnect'}
                 </Button>
               )}
             </div>
@@ -300,7 +298,7 @@ export function AccountCard({
             disabled={locked || offline}
             onClick={() => run('connect')}
           >
-            {pending === 'connect' ? 'Connecting…' : 'Connect'}
+            {pending === 'connect' ? 'Connectingâ€¦' : 'Connect'}
           </Button>
         )}
       </div>
@@ -321,7 +319,7 @@ export function AccountCard({
           </div>
           {connected && needsKey && (
             <span id="pref-steam-scan">
-              Sync now checks installed games only.
+              Sync checks your Steam Store account and installed games.
             </span>
           )}
           {connected && !needsKey && (
@@ -424,7 +422,7 @@ export function Accounts({
     >
       {offline && compact && (
         <p className="pref-description" role="status">
-          You’re offline. You can connect accounts later.
+          Youâ€™re offline. You can connect accounts later.
         </p>
       )}
       {providers.map((account) => (

@@ -168,7 +168,7 @@ export function Library() {
   )
   const emptyStore = accounts.find(
     (account) =>
-      account.provider === 'astral' &&
+      account.capabilities.includes('store') &&
       account.connected &&
       provider === account.provider &&
       !owned.some((game) => game.provider === account.provider)

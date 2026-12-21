@@ -36,11 +36,41 @@ export const names: Partial<Record<ProviderId, string>> = {
   amazon: 'Amazon Games',
   itchio: 'itch.io',
   humble: 'Humble Bundle',
-  astral: 'AstralGames',
   local: 'Local'
 }
 
+export type GameEdits = Partial<
+  Pick<
+    GameSummary,
+    'title' | 'tags' | 'heroUrl' | 'coverUrl' | 'capsuleUrl' | 'logoUrl'
+  >
+>
+
+export function customizeGame<T extends GameSummary>(
+  game: T,
+  edits?: GameEdits
+): T {
+  if (!edits) return game
+  // Only presentation fields can be overridden, even from old or modified storage.
+  const result = { ...game }
+  if (edits.title) {
+    result.title = edits.title
+    result.logoUrl = undefined
+  }
+  if (edits.tags) result.tags = edits.tags
+  for (const field of [
+    'coverUrl',
+    'heroUrl',
+    'capsuleUrl',
+    'logoUrl'
+  ] as const) {
+    if (edits[field]) result[field] = edits[field]
+  }
+  return result
+}
+
 export type Preferences = {
+  edits?: Record<string, GameEdits>
   favorites: Record<string, boolean>
   wishlist: string[]
   collections: string[]
@@ -56,18 +86,18 @@ export const emptyPreferences: Preferences = {
 type GameRef = { provider: ProviderId; gameId: string }
 const key = ({ provider, gameId }: GameRef) => provider + ':' + gameId
 
-/** Steam's public storefront works without signing in to a Steam account. */
+/** Public storefronts work before account linking. */
 export function canBrowseStore(account: Account) {
   return (
     account.capabilities.includes('store') &&
-    (account.connected || account.provider === 'steam')
+    (account.connected ||
+      account.provider === 'steam' ||
+      account.provider === 'epic')
   )
 }
 
-// Astral grants install access to its catalog. Only installed games belong
-// to the user's library. Other stores can also report uninstalled purchases.
 export function isLibraryGame(game: GameSummary) {
-  return game.installed || (game.owned && game.provider !== 'astral')
+  return game.installed || game.owned
 }
 
 export function resolveInstallState(
@@ -83,8 +113,7 @@ export function resolveInstallState(
     if (task.state === 'downloading' && task.updating) return 'updating'
     return task.state
   }
-  const publicStore =
-    account?.provider === 'steam' && account.capabilities.includes('store')
+  const publicStore = account && canBrowseStore(account)
   if (
     !account ||
     (!account.connected &&
@@ -108,7 +137,12 @@ export function resolveInstallState(
 // The UI asks for entry, task and primary action on every visible game card.
 // Index once per snapshot so a 10k library never incurs a per-card scan.
 export function indexLibrary(snapshot: EmberSnapshot, prefs: Preferences) {
-  const { games, accounts } = snapshot
+  const { accounts } = snapshot
+  const games = prefs.edits
+    ? snapshot.games.map((game) =>
+        customizeGame(game, prefs.edits?.[gameKey(game)])
+      )
+    : snapshot.games
   const providers = new Map(
     accounts.map((account) => [account.provider, account])
   )

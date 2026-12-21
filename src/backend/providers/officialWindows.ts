@@ -1,45 +1,14 @@
-import { BrowserWindow } from 'electron'
+import { storeWindow } from './storeWindow'
+export { checkout } from './storeWindow'
 import { GOGUser } from 'backend/storeManagers/gog/user'
 import { LegendaryUser } from 'backend/storeManagers/legendary/user'
 import { NileUser } from 'backend/storeManagers/nile/user'
-import type { ManagedId, StoreId } from './officialData'
+import type { ManagedId } from './officialData'
 
 type LoginProvider = Exclude<ManagedId, 'local'>
 const epicLogin = 'https://www.epicgames.com/id/login?responseType=code'
 const gogLogin =
   'https://auth.gog.com/auth?client_id=46899977096215655&redirect_uri=https%3A%2F%2Fembed.gog.com%2Fon_login_success%3Forigin%3Dclient&response_type=code&layout=galaxy'
-
-function storeWindow(provider: LoginProvider, title: string, checkout = false) {
-  const window = new BrowserWindow({
-    title,
-    width: checkout ? 1230 : 630,
-    height: 860,
-    autoHideMenuBar: true,
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      webviewTag: false,
-      partition: 'persist:' + provider
-    }
-  })
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.session.setPermissionRequestHandler(
-    (_wc, _permission, cb) => cb(false)
-  )
-  window.webContents.session.setPermissionCheckHandler(() => false)
-  const browserSession = window.webContents.session
-  const blockDownload = (event: Electron.Event) => event.preventDefault()
-  browserSession.on('will-download', blockDownload)
-  window.once('closed', () =>
-    browserSession.off('will-download', blockDownload)
-  )
-  window.on('page-title-updated', (event) => event.preventDefault())
-  window.webContents.on('did-navigate', (_event, url) => {
-    window.setTitle(title + ' · ' + new URL(url).hostname)
-  })
-  return window
-}
 
 function authorizationCode(provider: LoginProvider, url: URL) {
   if (url.username || url.password || url.hash) return null
@@ -156,29 +125,5 @@ export async function authenticate(provider: LoginProvider) {
     throw new Error(
       "Couldn't connect. Try again, or check the account settings."
     )
-  }
-}
-
-export async function checkout(provider: StoreId, productUrl: URL) {
-  const origin =
-    provider === 'epic' ? 'https://store.epicgames.com' : 'https://www.gog.com'
-  if (
-    productUrl.origin !== origin ||
-    productUrl.username ||
-    productUrl.password
-  ) {
-    throw new Error('Invalid store page.')
-  }
-  const window = storeWindow(provider, 'Store', true)
-  const guard = (event: Electron.Event, url: string) => {
-    if (new URL(url).protocol !== 'https:') event.preventDefault()
-  }
-  window.webContents.on('will-navigate', guard)
-  window.webContents.on('will-redirect', guard)
-  try {
-    await window.loadURL(productUrl.href)
-  } catch {
-    if (!window.isDestroyed()) window.destroy()
-    throw new Error('This store is unreachable right now.')
   }
 }

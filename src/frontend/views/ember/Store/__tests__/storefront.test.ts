@@ -10,44 +10,45 @@ import {
 import { catalogMatches, storeSections } from '../storefront'
 
 const account: Account = {
-  provider: 'astral',
+  provider: 'plugin-arcade',
   connected: true,
   disconnectable: false,
   capabilities: ['library', 'install', 'launch', 'search', 'store']
 }
 const listing: GameSummary = {
-  provider: 'astral',
+  provider: 'plugin-arcade',
   id: 'orbit',
   title: 'Second Orbit',
   tags: [],
-  owned: true,
+  owned: false,
   installed: false
 }
 const installed: GameSummary = {
   ...listing,
   id: 'garden',
+  owned: true,
   title: 'Hidden Garden',
   installed: true,
   lastPlayed: 10
 }
-const purchase: GameSummary = { ...listing, provider: 'gog' }
+const purchase: GameSummary = { ...listing, owned: true, provider: 'gog' }
 
 describe('public store catalog', () => {
-  it('keeps install actions without inventing a library entry or an owned game count', () => {
+  it('keeps store offers without inventing a library entry or an owned game count', () => {
     const games = [listing, installed, purchase]
     const accounts: Account[] = [account, { ...account, provider: 'gog' }]
     const state = indexLibrary(
       { ...emptySnapshot, accounts, games },
       emptyPreferences
     )
-    expect(state.installState(listing)).toBe('owned')
+    expect(state.installState(listing)).toBe('not-owned')
     expect(state.entry(listing)).toBeUndefined()
     expect(state.installState(installed)).toBe('installed')
     expect(state.entry(installed)?.installed).toBe(true)
     expect(state.entry(purchase)?.installed).toBe(false)
     expect(games.filter(isLibraryGame)).toEqual([installed, purchase])
     const home = storeSections(accounts, games, state.entries)
-    expect(home.owned.get('astral')).toBe(1)
+    expect(home.owned.get('plugin-arcade')).toBe(1)
     expect(home.owned.get('gog')).toBe(1)
     expect(home.history).toEqual([installed])
     expect(home.libraryGames).toEqual([installed, purchase])
@@ -82,18 +83,19 @@ describe('public store catalog', () => {
     const extra = { ...listing, id: 'other', title: 'Another Garden' }
     const stale = { ...installed, installed: false }
     expect(
-      catalogMatches('astral', [listing, installed, purchase], 'garden', [
-        { ...extra, provider: 'gog' },
-        stale,
-        purchase,
-        extra,
-        extra
-      ])
+      catalogMatches(
+        'plugin-arcade',
+        [listing, installed, purchase],
+        'garden',
+        [{ ...extra, provider: 'gog' }, stale, purchase, extra, extra]
+      )
     ).toEqual([installed, extra])
-    expect(catalogMatches('astral', [listing], ' ', [extra])).toEqual([listing])
-    expect(catalogMatches('astral', [listing], 'missing', [purchase])).toEqual(
-      []
-    )
+    expect(catalogMatches('plugin-arcade', [listing], ' ', [extra])).toEqual([
+      listing
+    ])
+    expect(
+      catalogMatches('plugin-arcade', [listing], 'missing', [purchase])
+    ).toEqual([])
   })
 
   it('browses the Steam store publicly without treating the account as connected', () => {

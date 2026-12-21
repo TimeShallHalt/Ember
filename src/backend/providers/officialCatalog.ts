@@ -224,29 +224,42 @@ export async function fetchOffers(
   const requestSignal = signal ? AbortSignal.any([timeout, signal]) : timeout
   const start = Math.max(0, Math.trunc(page) - 1)
   if (store === 'epic') {
-    const response = await fetch(
-      'https://launcher.store.epicgames.com/graphql',
-      {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          'content-type': 'application/json',
-          'user-agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher'
-        },
+    let response = await fetch('https://launcher.store.epicgames.com/graphql', {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        'user-agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) EpicGamesLauncher'
+      },
+      signal: requestSignal,
+      body: JSON.stringify({
+        query: epicQuery,
+        variables: {
+          country,
+          count: pageSize,
+          start: start * pageSize,
+          keywords: query,
+          date: '[,' + new Date().toISOString() + ']'
+        }
+      })
+    })
+    // Epic may challenge catalog requests. The public promotions feed still
+    // provides real product pages and regional prices, but has no search API.
+    if (response.status === 403 && !query && start === 0) {
+      const promotions = new URL(
+        'https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions'
+      )
+      promotions.search = new URLSearchParams({
+        locale: 'en-US',
+        country,
+        allowCountries: country
+      }).toString()
+      response = await fetch(promotions, {
         signal: requestSignal,
-        body: JSON.stringify({
-          query: epicQuery,
-          variables: {
-            country,
-            count: pageSize,
-            start: start * pageSize,
-            keywords: query,
-            date: '[,' + new Date().toISOString() + ']'
-          }
-        })
-      }
-    )
+        redirect: 'error'
+      })
+    }
     if (!response.ok) throw new Error(unavailable)
     const data = epicResponse.parse(await response.json())
     return data.data.Catalog.searchStore.elements.flatMap(

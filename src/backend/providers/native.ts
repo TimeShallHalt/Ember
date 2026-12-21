@@ -1,3 +1,4 @@
+import { checkout } from './storeWindow'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import Store from 'electron-store'
 import { changeLanguage } from 'i18next'
@@ -123,7 +124,7 @@ export class NativeSettings {
     for (const path of Object.values(
       this.preferences.downloadPathByProvider || {}
     )) {
-      if (pathIsLocal(path)) this.folders.add(path)
+      if (path && pathIsLocal(path)) this.folders.add(path)
     }
     window.on('minimize', () => {
       if (
@@ -260,6 +261,12 @@ export class NativeSettings {
         return
       case 'add-local':
         return pickExecutable(this.window)
+      case 'browse-steam':
+        await checkout('steam', new URL('https://store.steampowered.com/'))
+        return
+      case 'browse-epic':
+        await checkout('epic', new URL('https://store.epicgames.com/'))
+        return
       case 'import-heroic':
         return heroicImportMessage(await importHeroicGames())
       case 'export':

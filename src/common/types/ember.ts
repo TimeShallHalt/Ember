@@ -5,7 +5,7 @@ export type ProviderId =
   | 'steam'
   | 'itchio'
   | 'humble'
-  | 'astral'
+  | `plugin-${string}`
   | 'local'
 
 export type Capability =
@@ -264,6 +264,8 @@ export type NativeAction =
   | 'check-updates'
   | 'steam-key'
   | 'add-local'
+  | 'browse-steam'
+  | 'browse-epic'
   | 'import-heroic'
 export interface NativeInfo {
   detectionCount?: number

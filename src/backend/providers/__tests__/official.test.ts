@@ -175,3 +175,27 @@ describe('official storefronts', () => {
     }
   })
 })
+
+it('falls back to regional Epic promotions only for the first browse page', async () => {
+  const request = jest
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: { Catalog: { searchStore: { elements: [epic] } } }
+      })
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+  try {
+    const catalogue = new Catalogue()
+    const offers = await catalogue.search('epic', '', 1, 'JP')
+    expect(offers[0].url.href).toBe('https://store.epicgames.com/p/a-game')
+    expect(request.mock.calls[1][0]).toMatchObject({
+      search: '?locale=en-US&country=JP&allowCountries=JP'
+    })
+    await expect(catalogue.search('epic', 'garden', 1, 'JP')).rejects.toThrow()
+    expect(request).toHaveBeenCalledTimes(3)
+  } finally {
+    request.mockRestore()
+  }
+})
