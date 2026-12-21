@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## preview-v2.3.5
 
 - Add the Manifests storefront: browse and search the Steam catalog and claim games by writing SteamTools manifest files into Steam's `config/stplug-in` folder. The store has no account and launches and installs through the Steam client.
 
