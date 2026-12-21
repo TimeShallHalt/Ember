@@ -7,6 +7,7 @@ import {
   useRef,
   useState
 } from 'react'
+import { publicStores } from 'common/stores'
 import type {
   EmberBridge,
   EmberSnapshot,
@@ -257,12 +258,7 @@ export function EmberProvider({
         clear()
         onRetry?.()
         const message = 'This store is unreachable right now.'
-        if (
-          provider &&
-          provider !== 'steam' &&
-          provider !== 'epic' &&
-          !provider.startsWith('plugin-')
-        )
+        if (provider && !publicStores.has(provider))
           return report(bridge.refresh(provider), message)
         // Account sync failures are reported inline. A rejected IPC call can
         // contain sensitive details, including when refreshing every account.

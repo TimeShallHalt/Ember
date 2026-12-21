@@ -3,6 +3,7 @@ export type ProviderId =
   | 'gog'
   | 'amazon'
   | 'steam'
+  | 'manifests'
   | 'itchio'
   | 'humble'
   | `plugin-${string}`

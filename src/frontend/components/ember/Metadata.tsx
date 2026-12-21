@@ -1,4 +1,4 @@
-import { HardDrive, Store } from 'lucide-react'
+import { HardDrive, Store, FileCode2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faAmazon, faItchIo, faSteam } from '@fortawesome/free-brands-svg-icons'
@@ -17,6 +17,7 @@ export interface ProviderMarkProps {
 const marks: Partial<Record<ProviderId, ReactNode>> = {
   amazon: <FontAwesomeIcon icon={faAmazon} />,
   steam: <FontAwesomeIcon icon={faSteam} />,
+  manifests: <FileCode2 />,
   itchio: <FontAwesomeIcon icon={faItchIo} />,
   epic: <Epic />,
   // The upstream GOG SVG contains a named symbol. Keep it out of the

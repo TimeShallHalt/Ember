@@ -518,7 +518,7 @@ describe('provider account and library refresh', () => {
   })
 
   function start(
-    id: 'steam' | 'epic' | 'plugin-arcade',
+    id: 'steam' | 'epic' | 'plugin-arcade' | 'manifests',
     connected = true,
     ci = 'test',
     ready?: Promise<void>
@@ -528,7 +528,8 @@ describe('provider account and library refresh', () => {
     const store: Provider = {
       ...provider,
       id,
-      displayName: id === 'steam' ? 'Steam' : 'Arcade',
+      displayName:
+        id === 'steam' ? 'Steam' : id === 'manifests' ? 'Manifests' : 'Arcade',
       capabilities: new Set(
         id === 'steam' ? ['library', 'search'] : ['library', 'search', 'store']
       ),
@@ -564,6 +565,43 @@ describe('provider account and library refresh', () => {
     await runtime.action('epic', offer.id, 'buy')
     expect(store.buy?.mock.calls).toEqual([[offer.id]])
     expect(store.listLibrary.mock.calls).toHaveLength(0)
+  })
+
+  it('refreshes the manifest library and catalog after provisioning a game', async () => {
+    const { runtime, store } = start('manifests', true)
+    const offer: GameSummary = {
+      ...baseGame,
+      id: '400',
+      provider: 'manifests',
+      owned: false,
+      installed: false
+    }
+    store.search.mockResolvedValue([offer])
+    store.listLibrary.mockResolvedValue([])
+    await runtime.refresh('manifests')
+    expect(store.search?.mock.calls).toEqual([['', 1]])
+
+    const owned = { ...offer, owned: true }
+    store.listCachedLibrary!.mockResolvedValue([owned])
+    ;(store.listCachedLibrary as jest.Mock).mockClear()
+    store.listLibrary.mockClear()
+    store.search.mockClear()
+    await runtime.action('manifests', '400', 'buy')
+    expect(store.buy?.mock.calls).toEqual([['400']])
+    expect(store.listCachedLibrary?.mock.calls).toHaveLength(1)
+    expect(store.search?.mock.calls).toEqual([['', 1]])
+    const snapshot = await runtime.snapshot()
+    expect(snapshot.games).toEqual([
+      expect.objectContaining({ id: '400', provider: 'manifests', owned: true })
+    ])
+  })
+
+  it('keeps the manifest store as an accountless public storefront', async () => {
+    const { runtime, store } = start('manifests', true)
+    await expect(runtime.account('manifests', true)).rejects.toThrow(
+      'no account to connect'
+    )
+    expect(store.authenticate?.mock.calls).toEqual([])
   })
 
   it('loads the catalog on reconnection without waiting for unrelated managers', async () => {

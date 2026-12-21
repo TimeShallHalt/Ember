@@ -445,7 +445,7 @@ export function About() {
         <img src="./ember.svg" alt="" width={44} height={44} /> Ember
       </div>
       <div className="pref-group">
-        <Row field="version" description="preview-v2.3">
+        <Row field="version" description="preview-v2.3.5">
           <span>{data.version}</span>
         </Row>
         <LauncherUpdate />
