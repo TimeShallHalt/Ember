@@ -451,7 +451,9 @@ describe('Local Steam files and Web API', () => {
     changed.message = exampleKey
     expect(steamSyncMessage(changed)).not.toContain(exampleKey)
     expect(await readData('account.json')).toEqual(goodCache)
-    expect(await provider.search('Saved')).toMatchObject([{ id: '10' }])
+    expect(await provider.search('Saved')).toContainEqual(
+      expect.objectContaining({ id: '10' })
+    )
   })
 
   function delayedRequest() {
@@ -516,7 +518,9 @@ describe('Local Steam files and Web API', () => {
     finish(Response.json({ response: { games: [{ appid: 99 }] } }))
     await expect(old).resolves.toMatchObject([{ id: '620', owned: false }])
     expect(await readData('account.json')).toEqual({ steamId: next, games: [] })
-    expect(await provider.search('Saved')).toEqual([])
+    expect(await provider.listCachedLibrary?.()).toMatchObject([
+      { id: '620', owned: false, title: 'Local' }
+    ])
   })
 
   it('keeps the latest sync when requests complete out of order', async () => {

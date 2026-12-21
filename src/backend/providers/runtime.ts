@@ -187,7 +187,11 @@ export class EmberRuntime {
       const independent = provider.id === 'steam' || provider.id === 'astral'
       if (group !== 'all' && (group === 'independent') !== independent) continue
       const current = this.state.get(provider.id)
-      if (!current?.account.connected || this.busy.has(provider.id)) continue
+      if (
+        (!current?.account.connected && provider.id !== 'steam') ||
+        this.busy.has(provider.id)
+      )
+        continue
       void this.sync(provider, true).catch(() => undefined)
     }
   }
@@ -254,9 +258,10 @@ export class EmberRuntime {
     const refreshed = remote ? await provider.refreshAccount() : account
     const previous = this.state.get(provider.id)
     const ids = new Set(games.map(({ id }) => id))
-    const catalog = refreshed.connected
-      ? (previous?.catalog || []).filter((game) => !ids.has(game.id))
-      : []
+    const catalog =
+      refreshed.connected || provider.id === 'steam'
+        ? (previous?.catalog || []).filter((game) => !ids.has(game.id))
+        : []
     this.state.set(provider.id, {
       account: {
         ...refreshed,
@@ -315,9 +320,10 @@ export class EmberRuntime {
   private async catalog(provider: Provider) {
     const current = this.state.get(provider.id)
     if (
+      !current ||
       !this.online ||
       (provider.id === 'astral' && process.env.CI === 'e2e') ||
-      !current?.account.connected ||
+      (!current.account.connected && provider.id !== 'steam') ||
       !provider.capabilities.has('store')
     )
       return
@@ -335,7 +341,7 @@ export class EmberRuntime {
       })
       this.catalogErrors.delete(provider.id)
     } catch (error) {
-      if (provider.id !== 'astral') throw error
+      if (provider.id !== 'astral' && provider.id !== 'steam') throw error
       if (this.state.get(provider.id) === current)
         this.catalogErrors.set(provider.id, catalogErrorMessage(error))
     }
@@ -487,7 +493,8 @@ export class EmberRuntime {
         if (
           signal.aborted ||
           (provider.id === 'astral' && process.env.CI === 'e2e') ||
-          !this.state.get(provider.id)?.account.connected ||
+          (!this.state.get(provider.id)?.account.connected &&
+            provider.id !== 'steam') ||
           !provider.capabilities.has('search')
         )
           return []
@@ -789,7 +796,8 @@ export class EmberRuntime {
         : 'Game detection list removed.'
     }
     const message = await this.settings.run(action)
-    if (action === 'add-local') await this.readLibrary(getProvider('local'))
+    if (action === 'add-local' || action === 'import-heroic')
+      await this.readLibrary(getProvider('local'))
     if (action === 'import') {
       this.updateLookups()
       setDownloadLimit(this.settings.current.concurrentDownloads ?? 1)

@@ -356,6 +356,7 @@ export function Detail() {
   if (
     account &&
     !account.connected &&
+    !(account.provider === 'steam' && account.capabilities.includes('store')) &&
     !games.some((game) => game.provider === provider && game.id === gameId)
   ) {
     return (

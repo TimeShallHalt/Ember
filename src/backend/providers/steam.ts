@@ -12,6 +12,11 @@ import { SteamSyncError } from './steamErrors'
 import { isAppId, scanSteamGames, type SteamInstall } from './steamLibrary'
 import { steamDetail } from './steamMetadata'
 import {
+  steamStoreCatalog,
+  steamStoreDetail,
+  steamStoreSearch
+} from './steamStore'
+import {
   forgetData,
   readData,
   readSteamKey,
@@ -180,7 +185,12 @@ function unsupported(): never {
 
 /** This provider never starts a game executable or modifies the Steam library. */
 export function createSteamProvider(): Provider {
-  const capabilities = new Set<Capability>(['library', 'launch', 'search'])
+  const capabilities = new Set<Capability>([
+    'library',
+    'launch',
+    'search',
+    'store'
+  ])
   let index: ReturnType<typeof mergeLibrary> | undefined
   let generation = 0
   let latestSync = 0
@@ -286,22 +296,43 @@ export function createSteamProvider(): Provider {
       return [...(await cached()).entries.values()]
     },
     async search(query, page = 1, signal) {
-      const db = await cached()
       signal?.throwIfAborted()
-      const term = query.trim().toLowerCase()
-      const start = Math.max(0, page - 1) * 50
-      return [...db.games.values()]
-        .filter((game) => game.title.toLowerCase().includes(term))
-        .slice(start, start + 50)
+      const term = query.trim()
+      if (!term) return page > 1 ? [] : steamStoreCatalog()
+      const db = await cached()
+      const lower = term.toLowerCase()
+      const local = [...db.games.values()]
+        .filter((game) => game.title.toLowerCase().includes(lower))
+        .slice(0, 50)
+      try {
+        const results = await steamStoreSearch(term, page, signal)
+        const mapped = results.map((game) => {
+          const saved = db.games.get(game.id)
+          return saved
+            ? { ...game, owned: saved.owned, installed: saved.installed }
+            : game
+        })
+        if (page > 1) return mapped
+        const ids = new Set(mapped.map((game) => game.id))
+        return [...mapped, ...local.filter((game) => !ids.has(game.id))]
+      } catch (error) {
+        if (page === 1 && local.length) return local
+        throw error
+      }
     },
     async getLibraryEntry(id) {
       return (await cached()).entries.get(id)
     },
     async getDetail(id) {
       const game = (await cached()).games.get(id)
-      if (!game)
+      if (game) return steamDetail(game)
+      if (!isAppId(id))
         throw new Error('This game is missing from your Steam library.')
-      return steamDetail(game)
+      return steamStoreDetail(id)
+    },
+    async buy(id) {
+      if (!isAppId(id)) throw new Error('Invalid Steam game ID.')
+      await shell.openExternal('https://store.steampowered.com/app/' + id + '/')
     },
     async launch(id) {
       if (!isAppId(id) || !(await cached()).entries.get(id)?.installed) {

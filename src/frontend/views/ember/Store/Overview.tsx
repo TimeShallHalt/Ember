@@ -220,7 +220,10 @@ export function Overview({
   return (
     <div className="emb-detail__overview">
       <div className="emb-detail__body">
-        {game.provider === 'local' && <LocalInfo game={game} />}
+        {(game.provider === 'local' ||
+          (game.provider === 'steam' && game.localInfo)) && (
+          <LocalInfo game={game} readOnly={game.provider !== 'local'} />
+        )}
         <MediaGallery items={game.gallery} title={game.title} />
         {description && <Description text={description} />}
         {!!features.length && (

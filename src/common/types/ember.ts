@@ -264,6 +264,7 @@ export type NativeAction =
   | 'check-updates'
   | 'steam-key'
   | 'add-local'
+  | 'import-heroic'
 export interface NativeInfo {
   detectionCount?: number
   folders: string[]

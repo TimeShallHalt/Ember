@@ -42,7 +42,8 @@ const sections = {
     localMetadata: 'Look up local game info',
     gameDatabase: 'Game database',
     gameDetection: 'Game detection list',
-    scan: 'Scan for installed games'
+    scan: 'Scan for installed games',
+    heroic: 'Import from Heroic'
   },
   advanced: {
     logLevel: 'Log level',

@@ -56,6 +56,14 @@ export const emptyPreferences: Preferences = {
 type GameRef = { provider: ProviderId; gameId: string }
 const key = ({ provider, gameId }: GameRef) => provider + ':' + gameId
 
+/** Steam's public storefront works without signing in to a Steam account. */
+export function canBrowseStore(account: Account) {
+  return (
+    account.capabilities.includes('store') &&
+    (account.connected || account.provider === 'steam')
+  )
+}
+
 // Astral grants install access to its catalog. Only installed games belong
 // to the user's library. Other stores can also report uninstalled purchases.
 export function isLibraryGame(game: GameSummary) {
@@ -75,7 +83,14 @@ export function resolveInstallState(
     if (task.state === 'downloading' && task.updating) return 'updating'
     return task.state
   }
-  if (!account || (!account.connected && !(entry?.installed ?? game.installed)))
+  const publicStore =
+    account?.provider === 'steam' && account.capabilities.includes('store')
+  if (
+    !account ||
+    (!account.connected &&
+      !(entry?.installed ?? game.installed) &&
+      !(publicStore && !game.owned))
+  )
     return 'unavailable'
   if (entry?.installed ?? game.installed) {
     if (entry?.updateAvailable && account.capabilities.includes('update'))

@@ -23,6 +23,7 @@ import type {
 } from 'common/types/ember'
 import { getSteamLibraryFolders, hasSteamKey, saveSteamKey } from './steam'
 import { pickExecutable, showFolder } from './nativeLibrary'
+import { heroicImportMessage, importHeroicGames } from './heroicImport'
 import { pathIsLocal, settingsPatch, steamManaged } from './nativeValidation'
 
 async function setLoginItem(enabled: boolean) {
@@ -259,6 +260,8 @@ export class NativeSettings {
         return
       case 'add-local':
         return pickExecutable(this.window)
+      case 'import-heroic':
+        return heroicImportMessage(await importHeroicGames())
       case 'export':
         return this.exportSettings()
       case 'import':

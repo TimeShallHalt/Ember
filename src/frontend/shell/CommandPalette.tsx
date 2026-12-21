@@ -25,6 +25,7 @@ import {
 import type { GameSummary } from 'common/types/ember'
 import { Modal, ProviderMark, Skeleton } from 'frontend/components/ember'
 import { settingsFields, titles } from 'frontend/views/ember/Settings/fields'
+import { canBrowseStore } from './engine'
 import { gameKey, gamePath, useEmber } from './useEmber'
 import { recentQueries, rememberQuery, useGameResults } from './Search'
 
@@ -203,9 +204,7 @@ function useCommands(query: string) {
         query
       )
     })
-    const stores = state.accounts.filter(
-      (a) => a.connected && a.capabilities.includes('store')
-    )
+    const stores = state.accounts.filter(canBrowseStore)
     groups.push({
       heading: 'Stores',
       items: match(

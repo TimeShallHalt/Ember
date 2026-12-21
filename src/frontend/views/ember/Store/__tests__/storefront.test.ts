@@ -1,9 +1,11 @@
 import type { Account, GameSummary } from 'common/types/ember'
 import {
+  canBrowseStore,
   emptyPreferences,
   emptySnapshot,
   indexLibrary,
-  isLibraryGame
+  isLibraryGame,
+  resolveInstallState
 } from 'frontend/shell/engine'
 import { catalogMatches, storeSections } from '../storefront'
 
@@ -92,6 +94,35 @@ describe('public store catalog', () => {
     expect(catalogMatches('astral', [listing], 'missing', [purchase])).toEqual(
       []
     )
+  })
+
+  it('browses the Steam store publicly without treating the account as connected', () => {
+    const steam: Account = {
+      provider: 'steam',
+      connected: false,
+      capabilities: ['library', 'launch', 'search', 'store']
+    }
+    const offer: GameSummary = {
+      provider: 'steam',
+      id: '1145350',
+      title: 'Hades II',
+      tags: [],
+      owned: false,
+      installed: false,
+      featured: true
+    }
+    const sections = storeSections([steam], [offer], [], 'steam')
+    expect(sections.connected).toEqual([steam])
+    expect(sections.games).toEqual([offer])
+    expect(sections.slides).toEqual([offer])
+    expect(canBrowseStore(steam)).toBe(true)
+    expect(resolveInstallState(offer, steam, undefined, undefined, false)).toBe(
+      'not-owned'
+    )
+    // Accounts without a public storefront stay hidden until connected.
+    expect(
+      canBrowseStore({ ...account, provider: 'gog', connected: false })
+    ).toBe(false)
   })
 
   it('retains normal uninstalled purchases and locally installed Steam games', () => {

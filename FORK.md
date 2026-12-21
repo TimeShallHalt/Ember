@@ -55,7 +55,7 @@ cd "Ember-$version-linux-x64"
 
 The packager checks the ELF architecture and restores executable permissions in the archive. For desktop integration, put `ember` on PATH or edit the supplied desktop entry to use its absolute path. Install the desktop entry and matching PNG with the desktop environment's normal tools.
 
-Use a compatible Wine or Proton installation for Windows games. Starting Ember with `--setup-compatibility` opts into downloading compatibility tools. GOG selects a native Linux build when one is available. Epic and Amazon use Windows builds. Gamescope handles the resolution and fullscreen overrides. On X11, switching back to a game requires `/usr/bin/wmctrl` and a matching game process. If window activation fails, Ember minimizes.
+Use a compatible Wine or Proton installation for Windows games. On Linux, Ember downloads the default Wine and Proton tooling on first start unless `--no-setup-compatibility` is passed. GOG selects a native Linux build when one is available. Epic and Amazon use Windows builds. Gamescope handles the resolution and fullscreen overrides. On X11, switching back to a game requires `/usr/bin/wmctrl` and a matching game process. If window activation fails, Ember minimizes.
 
 ## Architecture
 

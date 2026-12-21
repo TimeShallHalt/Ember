@@ -308,6 +308,18 @@ export function Integrations() {
               </Button>
             </div>
           </Row>
+          <Row
+            field="heroic"
+            description="Add games already installed by the Heroic launcher."
+          >
+            <Button
+              variant="secondary"
+              disabled={busy || locked}
+              onClick={() => run('import-heroic')}
+            >
+              <FolderOpen size={16} aria-hidden="true" /> Import from Heroic
+            </Button>
+          </Row>
         </div>
       )}
       {feedback}

@@ -4,8 +4,10 @@ import type {
   LibraryEntry,
   ProviderId
 } from 'common/types/ember'
-import { isLibraryGame } from 'frontend/shell/engine'
+import { canBrowseStore, isLibraryGame } from 'frontend/shell/engine'
 import { gameKey } from 'frontend/shell/useEmber'
+
+export { canBrowseStore }
 
 export function storeSections(
   accounts: Account[],
@@ -15,7 +17,7 @@ export function storeSections(
 ) {
   const connected = accounts.filter(
     (account) =>
-      account.connected && (!provider || account.provider === provider)
+      canBrowseStore(account) && (!provider || account.provider === provider)
   )
   const visible = new Set(connected.map((account) => account.provider))
   const games = allGames.filter((game) => visible.has(game.provider))

@@ -72,6 +72,7 @@ export function ConnectPanel({ provider }: { provider?: ProviderId }) {
       (!provider || account.provider === provider) &&
       !account.connected &&
       account.provider !== 'local' &&
+      account.provider !== 'steam' &&
       account.capabilities.includes('library')
   )
   return (
@@ -362,7 +363,7 @@ function Storefront({ provider }: { provider?: ProviderId }) {
           />
         )
       )}
-      {store?.provider === 'astral' ? (
+      {store?.provider === 'astral' || store?.provider === 'steam' ? (
         <Catalog
           account={store}
           games={data.games}

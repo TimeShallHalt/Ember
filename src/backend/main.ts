@@ -127,7 +127,9 @@ import { initEmberBridge } from './providers/ipc'
 
 if (isLinux) app.commandLine?.appendSwitch('--gtk-version', '3')
 const setupCompatibility =
-  process.env.CI !== 'e2e' && process.argv.includes('--setup-compatibility')
+  process.env.CI !== 'e2e' &&
+  !process.argv.includes('--no-setup-compatibility') &&
+  (isLinux || process.argv.includes('--setup-compatibility'))
 // Use Chromium's size-bounded HTTP cache for cover art and gallery images.
 app.commandLine.appendSwitch('disk-cache-size', String(500 * 1024 * 1024))
 
