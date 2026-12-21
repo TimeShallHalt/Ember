@@ -3,7 +3,8 @@ import type {
   GameDetail,
   GameSummary,
   LocalGameInfo,
-  PriceInfo
+  PriceInfo,
+  ProviderId
 } from 'common/types/ember'
 import { localCompatibility } from './localCompatibility'
 import { localDrm } from './localDrm'
@@ -107,7 +108,10 @@ function priceInfo(
   }
 }
 
-function searchSummary(raw: unknown): GameSummary | undefined {
+function searchSummary(
+  raw: unknown,
+  provider: ProviderId = 'steam'
+): GameSummary | undefined {
   const parsed = searchItem.safeParse(raw)
   if (!parsed.success) return
   const { data } = parsed
@@ -116,7 +120,7 @@ function searchSummary(raw: unknown): GameSummary | undefined {
   const cover = localImage(data.tiny_image, id)
   return {
     id,
-    provider: 'steam',
+    provider,
     title: data.name,
     tags: [],
     owned: false,
@@ -147,7 +151,8 @@ function localImage(raw: string | undefined, id: string): string | undefined {
 
 function featuredSummary(
   raw: unknown,
-  flags: { featured?: boolean; trending?: boolean }
+  flags: { featured?: boolean; trending?: boolean },
+  provider: ProviderId = 'steam'
 ): GameSummary | undefined {
   const parsed = featuredItem.safeParse(raw)
   if (!parsed.success) return
@@ -158,7 +163,7 @@ function featuredSummary(
   const hero = localImage(data.header_image, id)
   return {
     id,
-    provider: 'steam',
+    provider,
     title: data.name,
     tags: [],
     owned: false,
@@ -179,18 +184,22 @@ function featuredSummary(
 const timeout = () => AbortSignal.timeout(7000)
 const searchCache = new Map<string, { expires: number; games: GameSummary[] }>()
 const searchTtl = 5 * 60 * 1000
-let featured: { expires: number; games: GameSummary[] } | undefined
-let featuredPending: Promise<GameSummary[]> | undefined
+const featuredCache = new Map<
+  ProviderId,
+  { expires: number; games: GameSummary[] }
+>()
+const featuredPending = new Map<ProviderId, Promise<GameSummary[]>>()
 const featuredTtl = 10 * 60 * 1000
 
 export async function steamStoreSearch(
   query: string,
   page = 1,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  provider: ProviderId = 'steam'
 ): Promise<GameSummary[]> {
   const term = query.trim()
   if (!term || page > 1) return []
-  const key = term.toLowerCase()
+  const key = provider + ':' + term.toLowerCase()
   const now = Date.now()
   const cached = searchCache.get(key)
   if (cached && cached.expires > now) return cached.games
@@ -206,7 +215,7 @@ export async function steamStoreSearch(
   const seen = new Set<string>()
   const games: GameSummary[] = []
   for (const item of parsed.items) {
-    const game = searchSummary(item)
+    const game = searchSummary(item, provider)
     if (!game || seen.has(game.id)) continue
     seen.add(game.id)
     games.push(game)
@@ -216,11 +225,15 @@ export async function steamStoreSearch(
   return games
 }
 
-export async function steamStoreCatalog(): Promise<GameSummary[]> {
+export async function steamStoreCatalog(
+  provider: ProviderId = 'steam'
+): Promise<GameSummary[]> {
   const now = Date.now()
-  if (featured && featured.expires > now) return featured.games
-  if (featuredPending) return featuredPending
-  featuredPending = (async () => {
+  const cached = featuredCache.get(provider)
+  if (cached && cached.expires > now) return cached.games
+  const pending = featuredPending.get(provider)
+  if (pending) return pending
+  const request = (async () => {
     try {
       const body = await localJson(
         'https://store.steampowered.com/api/featuredcategories?cc=US&l=english',
@@ -236,7 +249,7 @@ export async function steamStoreCatalog(): Promise<GameSummary[]> {
         flags: { featured?: boolean; trending?: boolean }
       ) => {
         for (const row of rows) {
-          const game = featuredSummary(row, flags)
+          const game = featuredSummary(row, flags, provider)
           if (!game || seen.has(game.id)) continue
           seen.add(game.id)
           games.push(game)
@@ -247,13 +260,17 @@ export async function steamStoreCatalog(): Promise<GameSummary[]> {
       add(parsed.new_releases?.items ?? [], {})
       if (!games.length)
         throw new Error('The Steam store returned no featured games.')
-      featured = { expires: Date.now() + featuredTtl, games }
+      featuredCache.set(provider, {
+        expires: Date.now() + featuredTtl,
+        games
+      })
       return games
     } finally {
-      featuredPending = undefined
+      featuredPending.delete(provider)
     }
   })()
-  return featuredPending
+  featuredPending.set(provider, request)
+  return request
 }
 
 function storeSummary(id: string, data: SteamMetadata): GameSummary {

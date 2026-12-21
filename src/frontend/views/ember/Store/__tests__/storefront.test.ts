@@ -127,6 +127,41 @@ describe('public store catalog', () => {
     ).toBe(false)
   })
 
+  it('browses the manifest storefront without an account and offers free manifests', () => {
+    const manifests: Account = {
+      provider: 'manifests',
+      connected: true,
+      disconnectable: false,
+      capabilities: ['library', 'store', 'search', 'install', 'launch']
+    }
+    const offer: GameSummary = {
+      provider: 'manifests',
+      id: '400',
+      title: 'Portal',
+      tags: [],
+      owned: false,
+      installed: false,
+      price: {
+        currency: 'USD',
+        finalCents: 0,
+        originalCents: 0,
+        discountPercent: 0,
+        available: true
+      }
+    }
+    const sections = storeSections([manifests], [offer], [], 'manifests')
+    expect(canBrowseStore(manifests)).toBe(true)
+    expect(sections.connected).toEqual([manifests])
+    expect(sections.games).toEqual([offer])
+    expect(
+      resolveInstallState(offer, manifests, undefined, undefined, false)
+    ).toBe('not-owned')
+    const owned: GameSummary = { ...offer, owned: true }
+    expect(
+      resolveInstallState(owned, manifests, undefined, undefined, false)
+    ).toBe('owned')
+  })
+
   it('retains normal uninstalled purchases and locally installed Steam games', () => {
     const localInstall: GameSummary = {
       ...installed,

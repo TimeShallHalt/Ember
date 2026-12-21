@@ -15,6 +15,7 @@ import type {
   Settings
 } from 'common/types/ember'
 import { isOnline, onConnectivityChange } from 'backend/online_monitor'
+import { independentStores, publicStores } from 'common/stores'
 import { appFolder, publicDir } from 'backend/constants/paths'
 import { AppUpdates } from 'backend/updates/appUpdates'
 import { GameDatabase } from 'backend/updates/gameDatabase'
@@ -185,13 +186,11 @@ export class EmberRuntime {
   private warm(group: 'all' | 'managed' | 'independent') {
     for (const provider of allProviders()) {
       const independent =
-        provider.id === 'steam' || provider.id.startsWith('plugin-')
+        independentStores.has(provider.id) || provider.id.startsWith('plugin-')
       if (group !== 'all' && (group === 'independent') !== independent) continue
       const current = this.state.get(provider.id)
       if (
-        (!current?.account.connected &&
-          provider.id !== 'steam' &&
-          provider.id !== 'epic') ||
+        (!current?.account.connected && !publicStores.has(provider.id)) ||
         this.busy.has(provider.id)
       )
         continue
@@ -262,7 +261,7 @@ export class EmberRuntime {
     const previous = this.state.get(provider.id)
     const ids = new Set(games.map(({ id }) => id))
     const catalog =
-      refreshed.connected || provider.id === 'steam' || provider.id === 'epic'
+      refreshed.connected || publicStores.has(provider.id)
         ? (previous?.catalog || []).filter((game) => !ids.has(game.id))
         : []
     this.state.set(provider.id, {
@@ -321,9 +320,7 @@ export class EmberRuntime {
     if (
       !current ||
       !this.online ||
-      (!current.account.connected &&
-        provider.id !== 'steam' &&
-        provider.id !== 'epic') ||
+      (!current.account.connected && !publicStores.has(provider.id)) ||
       !provider.capabilities.has('store')
     )
       return
@@ -352,7 +349,10 @@ export class EmberRuntime {
     try {
       const connected = this.state.get(provider.id)?.account.connected
       if (explicit && connected && provider.sync && this.online) {
-        if (!provider.id.startsWith('plugin-') && provider.id !== 'steam')
+        if (
+          !independentStores.has(provider.id) &&
+          !provider.id.startsWith('plugin-')
+        )
           await this.managersReady
         await provider.sync()
       }
@@ -425,6 +425,8 @@ export class EmberRuntime {
       if (connect) await this.native('add-local')
       return
     }
+    if (id === 'manifests')
+      throw new Error('This store has no account to connect.')
     if (this.busy.has(id)) {
       if (id === 'steam') throw new SteamSignInError('busy')
       throw new Error('Wait for the current sync to finish.')
@@ -453,7 +455,7 @@ export class EmberRuntime {
       this.notify()
     }
     if (connect) void this.sync(provider, false).catch(() => undefined)
-    else if (id === 'steam' || id === 'epic')
+    else if (publicStores.has(id))
       void this.catalog(provider).then(() => this.notify())
   }
 
@@ -472,8 +474,7 @@ export class EmberRuntime {
         if (
           signal.aborted ||
           (!this.state.get(provider.id)?.account.connected &&
-            provider.id !== 'steam' &&
-            provider.id !== 'epic') ||
+            !publicStores.has(provider.id)) ||
           !provider.capabilities.has('search')
         )
           return []
@@ -569,7 +570,13 @@ export class EmberRuntime {
       requireCapability(provider, 'store')
       if (!provider.buy || game.owned)
         throw new Error('Store checkout unavailable.')
-      return provider.buy(key)
+      await provider.buy(key)
+      if (provider.id === 'manifests') {
+        await this.readLibrary(provider)
+        await this.catalog(provider)
+        this.notify()
+      }
+      return
     }
     // Some managers surface owned DLC only inside its parent's detail.
     if (!inLibrary) {
@@ -611,7 +618,11 @@ export class EmberRuntime {
         // Steam supplies no process handle or session duration.
         if (code === 0)
           await activity
-            .log(id === 'steam' ? { label: 'Opened in Steam' } : { startedAt })
+            .log(
+              id === 'steam' || id === 'manifests'
+                ? { label: 'Opened in Steam' }
+                : { startedAt }
+            )
             .catch(historyError)
       } finally {
         this.running.delete(token)

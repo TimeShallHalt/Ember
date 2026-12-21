@@ -10,6 +10,7 @@ Ember registers providers once in the Electron main process. The renderer receiv
 | `gog`    | GOG manager                                   | Library, store, search, install, update, launch, uninstall, cloud saves and achievements |
 | `amazon` | Nile                                          | Library, search, install, update, launch and uninstall                                   |
 | `steam`  | Steam OpenID, owned games and local discovery | Library, store, search and launch via the Steam client                                          |
+| `manifests` | SteamTools.games manifest API and Steam | Library, store, search, free manifest provisioning and launch via the Steam client            |
 | `local`  | Sideload manager                              | Search, add, launch and remove a library entry. Removal preserves the game's files.      |
 
 The pinned release has no itch.io or Humble account manager. Their reserved IDs are available in test fixtures. No production adapter simulates these accounts.
@@ -22,6 +23,17 @@ The pinned release has no itch.io or Humble account manager. Their reserved IDs 
 4. `search('', 1)` returns featured products for a provider with the `store` capability. Searches can accept an abort signal. Steam builds product URLs from numeric app IDs. Epic and GOG use their public catalogues and derive their product links from validated store slugs. The main process opens the selected store in an isolated Electron window. The customer completes checkout on that store's site. Sync the library after purchase.
 5. Managers own installation, launch and removal. [The queue bridge](src/backend/providers/officialQueue.ts) translates manager progress, handles pause, resume, cancellation and ordering, and yields `InstallEvent` records. The queue can use independent stores concurrently. It allows one active worker per manager because workers share writable store data. The external helpers have no shared bandwidth limiter.
 6. The shell builds its actions from each account's capabilities. The runtime checks capabilities again and restricts game actions to known IDs. A store result never grants ownership.
+
+## Steam manifests storefront
+
+The `manifests` provider is a public, accountless storefront that browses the Steam catalog through the same public Steam endpoints as the `steam` provider and treats every result as free. It reads the Steam manifest service at `https://steamtools.games` to provision unlock files for SteamTools instead of downloading game content itself.
+
+- **Free claim.** Choosing **Get for free** calls `POST /api/generate`, fetches the matching `/api/files/<appId>/lua`, and records the game as owned with a zero price. The **Install** action provisions the same file if needed, writes `<appId>.lua` into the Steam installation's `config/stplug-in` directory, and asks Steam to open the install dialog for that App ID. Launching and removal stay in the Steam client.
+- **Steam root.** The provider uses [Steam library folders](src/backend/providers/steamLibrary.ts) to find the Steam installation that contains a `config` directory. If none exists, it asks for Steam to be started once before retrying.
+- **Validation.** A Lua file is accepted only when every non-empty line is an `addappid(...)` or `setManifestid(...)` declaration with valid numeric IDs and a 64-character hex key, and when it contains an `addappid` for the requested App ID. The file is written atomically and never executed by Ember. The generated file is intentionally rejected if the service returns anything else.
+- **Pacing and failures.** Requests originate from `steamtools.games` only, follow `Retry-After` on HTTP 429, and keep a minimum spacing of 1.5 seconds between generate calls and 300 ms between search or file calls. A 404 message from the service is shown as-is; other failures keep the cached library available.
+- **Storage.** Provisioned records live in `providers/manifests/provisioned.json` in Ember's profile. Listing the library merges those records with a Steam installation scan so installed titles reflect the Steam client. The provider has no `update` or `uninstall` capability; those actions stay unavailable by design.
+- **Account.** The store has no account or sign-in. Its account record is always connected and not disconnectable, and account connect or disconnect calls are rejected. It is grouped with Steam for the early public sync so its catalog does not wait for external store managers.
 
 ## Local game information
 

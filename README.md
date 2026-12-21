@@ -11,6 +11,7 @@ A desktop launcher, storefront and game library for Linux x86-64 and Windows 10/
 - Ember detects installed Steam games without a key or sign-in. For an extra library, select its root, `steamapps` or `steamapps/common` when scanning. Steam handles launching.
 - Connect Steam to sync owned games using your Steam Store session. If you connected before this update, disconnect and reconnect once. A Steam Web API key in **Settings → Integrations** remains optional for playtime and game history. If you use a key, Steam must allow access to your profile and game details.
 - Browse Steam and Epic Games without connecting an account. Purchases open in a separate Electron window that shares the selected store’s Ember sign-in session. Sign in there if the session expired and check the account before paying. Refresh your library after checkout. If Epic blocks catalog access, Ember shows available promotions. Use **Open Epic Games Store** to browse the full site.
+- Open the **Manifests** store to browse and search the Steam catalog and claim games through Steam manifest files. Choosing **Get for free** writes a SteamTools unlock file into the Steam installation's `config/stplug-in` folder; install and play the game from your Steam client. This store needs no account. Direct downloads stay on the Steam side.
 - In a library game’s menu, choose **Edit game info** to customize its title, tags, cover, wide cover, banner and logo. Images use HTTPS URLs. Changes stay on this device. Choose **Restore defaults** to remove them.
 
 ## Identify local games

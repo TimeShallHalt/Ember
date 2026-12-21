@@ -9,6 +9,7 @@ import {
   WifiOff
 } from 'lucide-react'
 import { steamSignInMessage } from 'common/steamSignIn'
+import { publicStores } from 'common/stores'
 import type { Account, GameSummary, ProviderId } from 'common/types/ember'
 import {
   Button,
@@ -381,8 +382,7 @@ function Storefront({ provider }: { provider?: ProviderId }) {
       )}
       {store &&
       (store.provider.startsWith('plugin-') ||
-        store.provider === 'steam' ||
-        store.provider === 'epic') ? (
+        publicStores.has(store.provider)) ? (
         <Catalog
           account={store}
           games={data.games}

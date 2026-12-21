@@ -8,6 +8,7 @@ import type {
   Settings
 } from 'common/types/ember'
 import type { EmberState, InstallState } from './useEmber'
+import { publicStores } from 'common/stores'
 import { gameKey } from './useEmber'
 
 export const defaultSettings: Settings = {
@@ -32,6 +33,7 @@ export const defaultSettings: Settings = {
 export const names: Partial<Record<ProviderId, string>> = {
   epic: 'Epic Games',
   steam: 'Steam',
+  manifests: 'Manifests',
   gog: 'GOG',
   amazon: 'Amazon Games',
   itchio: 'itch.io',
@@ -90,9 +92,7 @@ const key = ({ provider, gameId }: GameRef) => provider + ':' + gameId
 export function canBrowseStore(account: Account) {
   return (
     account.capabilities.includes('store') &&
-    (account.connected ||
-      account.provider === 'steam' ||
-      account.provider === 'epic')
+    (account.connected || publicStores.has(account.provider))
   )
 }
 

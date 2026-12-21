@@ -30,6 +30,8 @@ const badges: Partial<Record<Capability, string>> = {
 const summaries: Partial<Record<ProviderId, string>> = {
   steam:
     'Installed games work without signing in. Connect Steam to sync owned games.',
+  manifests:
+    'Writes Steam manifest files for SteamTools to unlock games in your Steam client.',
   epic: 'Find and install your Epic games.',
   gog: 'Bring your GOG collection to Ember.',
   amazon: 'Play games claimed with Prime.',

@@ -24,6 +24,7 @@ import type { Game } from 'common/types/game_manager'
 import type { InstallOptions, Provider } from './types'
 import { registerProvider } from './registry'
 import { createSteamProvider } from './steam'
+import { createSteamManifestsProvider } from './steamManifests'
 import { authenticate, checkout } from './officialWindows'
 import { Catalogue } from './officialCatalog'
 import {
@@ -473,5 +474,6 @@ export function registerBuiltins(pluginRoot: string) {
   for (const id of ['epic', 'gog', 'amazon', 'local'] as const)
     registerProvider(createManagedProvider(id))
   registerProvider(createSteamProvider())
+  registerProvider(createSteamManifestsProvider())
   loadStorePlugins(pluginRoot, registerProvider)
 }
