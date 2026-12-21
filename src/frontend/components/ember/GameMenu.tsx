@@ -1,3 +1,4 @@
+import { GameEditor } from './GameEditor'
 import { useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -9,6 +10,7 @@ import {
   Heart,
   ListPlus,
   Pause,
+  Pencil,
   Play,
   RefreshCw,
   RotateCw,
@@ -22,7 +24,12 @@ import { gamePath, useEmber } from 'frontend/shell/useEmber'
 import { Button, type ButtonSize } from './Controls'
 import { ContextMenu, Modal, type MenuItem } from './Overlays'
 
-type MenuState = null | { x: number; y: number } | 'uninstall' | 'collections'
+type MenuState =
+  | 'edit'
+  | null
+  | { x: number; y: number }
+  | 'uninstall'
+  | 'collections'
 
 function CollectionDialog({
   game,
@@ -121,6 +128,7 @@ function GameActions({
   const navigate = useNavigate()
   const close = () => setMenu(null)
   const local = game.provider === 'local'
+  if (menu === 'edit') return <GameEditor game={game} close={close} />
   if (menu === 'collections')
     return <CollectionDialog game={game} close={close} />
   if (menu === 'uninstall')
@@ -197,6 +205,11 @@ function GameActions({
         : 'Add to favourites',
       icon: <Heart />,
       onClick: () => app.toggleFavorite(game)
+    })
+    items.push({
+      label: 'Edit game info',
+      icon: <Pencil />,
+      onClick: () => setMenu('edit')
     })
     items.push({
       label: 'Add to collection',

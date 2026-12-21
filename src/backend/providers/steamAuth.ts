@@ -133,7 +133,7 @@ export async function signInToSteam(): Promise<string> {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
-        partition: 'ember-steam-' + challenge,
+        partition: 'persist:ember-steam',
         webSecurity: true
       }
     })
@@ -148,7 +148,7 @@ export async function signInToSteam(): Promise<string> {
 
 function authenticate(win: BrowserWindow, challenge: string): Promise<string> {
   // The isolated session intercepts the loopback return before network dispatch.
-  // No listener, custom protocol, persisted login cookies or renderer IPC.
+  // Only Steam checkout and library sync share the persisted Steam session.
   // Steam rejects the portless loopback realm with an HTTP 403. The port
   // identifies the relying party only. No process listens on this address.
   const realm = 'http://127.0.0.1:51864/'
@@ -264,6 +264,8 @@ function authenticate(win: BrowserWindow, challenge: string): Promise<string> {
     contents.on('did-fail-load', onLoadFailure)
     contents.on('render-process-gone', onCrash)
     session.webRequest.onBeforeRequest((request, respond) => {
+      if (request.webContentsId !== contents.id)
+        return respond({ cancel: false })
       const url = URL.parse(request.url)
       respond({
         cancel:

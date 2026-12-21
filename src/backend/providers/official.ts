@@ -35,7 +35,7 @@ import {
   type ManagedId
 } from './officialData'
 import { queueInstall } from './officialQueue'
-import { createAstralProvider } from './astral'
+import { loadStorePlugins } from './storePlugins'
 import { pathIsLocal, steamManaged } from './nativeValidation'
 
 export { hasRunningLaunches } from 'backend/launcher'
@@ -365,7 +365,10 @@ export function createManagedProvider(id: ManagedId): Provider {
       const country = app.getLocaleCountryCode()?.toUpperCase() || 'US'
       const offers = await catalogue.search(id, term, page, country, signal)
       const namespaces = new Set(
-        [...index.values()].map(({ info }) => info.namespace).filter(Boolean)
+        [...index.values()]
+          .filter(({ info }) => !info.install.is_dlc)
+          .map(({ info }) => info.namespace)
+          .filter(Boolean)
       )
       const remote = offers.flatMap(({ summary, namespace }, position) =>
         index.has(summary.id) || (namespace && namespaces.has(namespace))
@@ -419,7 +422,16 @@ export function createManagedProvider(id: ManagedId): Provider {
     },
     async buy(gameId) {
       const offer = catalogue.get(gameId)
-      if (!offer || (id !== 'gog' && id !== 'epic') || index.has(gameId)) {
+      if (
+        !offer ||
+        (id !== 'gog' && id !== 'epic') ||
+        index.has(gameId) ||
+        (offer.namespace &&
+          [...index.values()].some(
+            ({ info }) =>
+              info.namespace === offer.namespace && !info.install.is_dlc
+          ))
+      ) {
         throw new Error('This offer is unavailable.')
       }
       await checkout(id, offer.url)
@@ -457,9 +469,9 @@ export function createManagedProvider(id: ManagedId): Provider {
   }
 }
 
-export function registerBuiltins() {
+export function registerBuiltins(pluginRoot: string) {
   for (const id of ['epic', 'gog', 'amazon', 'local'] as const)
     registerProvider(createManagedProvider(id))
   registerProvider(createSteamProvider())
-  registerProvider(createAstralProvider())
+  loadStorePlugins(pluginRoot, registerProvider)
 }

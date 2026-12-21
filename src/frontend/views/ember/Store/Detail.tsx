@@ -17,6 +17,7 @@ import { ConnectPanel, StoreLoading } from './Home'
 import { AchievementProgress, Badge, Overview } from './Overview'
 import { GamePreferences } from './GamePreferences'
 import { dateLabel, durationLabel } from './storefront'
+import { customizeGame } from 'frontend/shell/engine'
 import './Detail.css'
 
 function GameHeader({ game }: { game: GameDetail }) {
@@ -224,7 +225,7 @@ const tabs = [
 ]
 
 function DetailsPage({ provider, id }: { provider: ProviderId; id: string }) {
-  const { games, detail, offline } = useEmber()
+  const { games, detail, offline, edits } = useEmber()
   const [response, setResponse] = useState<GameDetail | 'error'>()
   const [attempt, setAttempt] = useState(0)
   const [search, setSearch] = useSearchParams()
@@ -282,14 +283,17 @@ function DetailsPage({ provider, id }: { provider: ProviderId; id: string }) {
       </div>
     )
   }
-  const game = {
-    ...response,
-    ...summary,
-    title: response.title || summary?.title || id,
-    tags: response.tags.length ? response.tags : (summary?.tags ?? []),
-    heroUrl: response.heroUrl || summary?.heroUrl,
-    logoUrl: response.logoUrl || summary?.logoUrl
-  }
+  const game = customizeGame(
+    {
+      ...response,
+      ...summary,
+      title: response.title || summary?.title || id,
+      tags: response.tags.length ? response.tags : (summary?.tags ?? []),
+      heroUrl: response.heroUrl || summary?.heroUrl,
+      logoUrl: response.logoUrl || summary?.logoUrl
+    },
+    edits(response)
+  )
   const available = tabs.filter(
     (tab) => tab.value !== 'settings' || game.installed
   )
@@ -356,6 +360,11 @@ export function Detail() {
   if (
     account &&
     !account.connected &&
+    !(
+      (account.provider === 'steam' ||
+        (account.provider === 'epic' && gameId?.startsWith('offer-'))) &&
+      account.capabilities.includes('store')
+    ) &&
     !games.some((game) => game.provider === provider && game.id === gameId)
   ) {
     return (

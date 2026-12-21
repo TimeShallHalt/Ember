@@ -21,6 +21,7 @@ import {
   Skeleton
 } from 'frontend/components/ember'
 import { useEmber } from './useEmber'
+import { canBrowseStore } from './engine'
 
 function Item({
   to,
@@ -233,9 +234,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { pathname } = useLocation()
   const [creating, setCreating] = useState(false)
   const library = pathname === '/library' || pathname.startsWith('/library/')
-  const stores = accounts.filter(
-    (account) => account.connected && account.capabilities.includes('store')
-  )
+  const stores = accounts.filter(canBrowseStore)
   const count = downloads.filter(
     (task) => !['complete', 'cancelled'].includes(task.state)
   ).length

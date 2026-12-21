@@ -1,4 +1,4 @@
-import { AppSettings, WindowProps } from 'common/types'
+import { WindowProps } from 'common/types'
 import { BrowserWindow, screen } from 'electron'
 import { mainPreloadPath } from './constants/paths'
 import { configStore } from './constants/key_value_stores'
@@ -40,17 +40,14 @@ export const createMainWindow = () => {
       windowProps.width = screenInfo.workAreaSize.width * 0.8
     }
   }
-  // Set up frameless window if enabled in settings
-  const settings = configStore.get('settings', <AppSettings>{})
-  if (settings?.framelessWindow) {
-    // use native overlay controls where supported
-    if (['darwin', 'win32'].includes(process.platform)) {
-      windowProps.titleBarStyle = 'hidden'
-      windowProps.titleBarOverlay = true
-    } else {
-      windowProps.frame = false
-    }
-  }
+  // Ember draws the title bar around Electron's native caption buttons.
+  // Ignore the old Heroic frame preference and any cached frame options.
+  delete windowProps.frame
+  windowProps.titleBarStyle = 'hidden'
+  windowProps.titleBarOverlay =
+    process.platform === 'darwin'
+      ? true
+      : { color: '#0A0B0E', symbolColor: '#F4F5F7', height: 72 }
 
   // Create the browser window.
   mainWindow = new BrowserWindow({
@@ -60,6 +57,7 @@ export const createMainWindow = () => {
     minHeight: 345,
     minWidth: 600,
     show: false,
+    autoHideMenuBar: true,
 
     webPreferences: {
       webviewTag: false,

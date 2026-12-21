@@ -51,6 +51,13 @@ export async function localJson(
     throw new Error(unavailable)
   }
 
+  return boundedJson(response, maxBytes)
+}
+
+export async function boundedJson(
+  response: Response,
+  maxBytes: number
+): Promise<unknown> {
   // The advertised size may be absent or compressed. Bound decoded bytes too.
   const reader = response.body?.getReader()
   if (!reader) throw new Error(unavailable)

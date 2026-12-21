@@ -307,18 +307,9 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
       expect(initial.games).toHaveLength(0)
       expect(initial.downloads).toHaveLength(0)
       expect(initial.errors ?? []).toEqual([])
-      expect(initial.accounts.filter((a) => a.connected)).toEqual([
-        expect.objectContaining({ provider: 'astral', disconnectable: false })
-      ])
+      expect(initial.accounts.filter((a) => a.connected)).toEqual([])
       expect(initial.accounts.map((a) => a.provider)).toEqual(
-        expect.arrayContaining([
-          'epic',
-          'gog',
-          'amazon',
-          'steam',
-          'astral',
-          'local'
-        ])
+        expect.arrayContaining(['epic', 'gog', 'amazon', 'steam', 'local'])
       )
       const steam = initial.accounts.find((a) => a.provider === 'steam')!
       expect(steam.capabilities).toContain('launch')
@@ -680,10 +671,6 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
     const steam = page.getByRole('link', {
       name: 'Fixture Steam Game, Steam, Installed'
     })
-    const saved = page.getByRole('link', {
-      name: 'Saved Fixture, AstralGames, Installed'
-    })
-    const before = await catalog.jsonValue()
     await test.step('scan Steam folders without a Steam account or Web API key', async () => {
       const library = join(home, 'SteamLibrary')
       const apps = join(library, 'steamapps')
@@ -729,83 +716,6 @@ test('desktop launch, isolated IPC, onboarding and real local library', async ()
         }
       ])
       expect(await readFile(manifest, 'utf8')).toBe(acf)
-    })
-
-    await test.step('keep saved installations visible through sync and offline refresh', async () => {
-      const installPath = join(home, 'Saved Fixture')
-      const gameId = 'fixture-saved'
-      const title = 'Saved Fixture'
-      const record = {
-        gameId,
-        title,
-        installPath,
-        installedAt: Date.now(),
-        platforms: ['windows']
-      }
-      await mkdir(installPath)
-      const recordsFile = join(profile, 'astral-games.json')
-      const records = JSON.stringify({ [gameId]: record })
-      await writeFile(recordsFile, records, { flag: 'wx' })
-      await desktop.context().setOffline(false)
-      await expect
-        .poll(async () => {
-          const state = await snapshot(page)
-          return state.offline || state.accounts.some((a) => a.syncing)
-        })
-        .toBe(false)
-
-      for (const offline of [false, true]) {
-        if (offline) {
-          await desktop.context().setOffline(true)
-          await expect
-            .poll(async () => (await snapshot(page)).offline)
-            .toBe(true)
-        }
-        await page.evaluate(async () => {
-          await window.ember!.refresh('astral')
-          await window.ember!.refresh('steam')
-        })
-        await expect(saved).toBeVisible()
-        await expect(steam).toBeVisible()
-        const state = await snapshot(page)
-        expect(state.games).toHaveLength(2)
-        expect(
-          state.entries.find((e) => e.provider === 'astral')
-        ).toMatchObject({
-          gameId,
-          installPath,
-          installed: true
-        })
-        expect(state.errors).toEqual([])
-        expect(state.accounts.filter((a) => a.syncError)).toEqual([])
-        expect(state.running).toEqual([])
-        expect(state.downloads).toEqual([])
-      }
-      const detail = await page.evaluate(
-        (id) => window.ember!.detail('astral', id),
-        gameId
-      )
-      expect(detail).toMatchObject({
-        id: gameId,
-        title,
-        provider: 'astral',
-        installed: true
-      })
-      // A partial write must leave the last good library intact. Retrying
-      // after the file is complete should clear the provider-specific error.
-      const refreshSaved = async () => {
-        await page.evaluate(() => window.ember!.refresh('astral'))
-        const state = await snapshot(page)
-        expect(state.games).toHaveLength(2)
-        await expect(saved).toBeVisible()
-        return state.accounts.find((a) => a.provider === 'astral')?.syncError
-      }
-      await writeFile(recordsFile, '{')
-      expect(await refreshSaved()).toBeTruthy()
-      await writeFile(recordsFile, records)
-      expect(await refreshSaved()).toBeUndefined()
-      expect(await catalog.jsonValue()).toEqual(before)
-      expect(errors).toEqual([])
     })
   } finally {
     await app?.close()

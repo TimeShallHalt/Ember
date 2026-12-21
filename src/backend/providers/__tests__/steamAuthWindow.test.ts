@@ -152,7 +152,7 @@ it('isolates sign-in and blocks unexpected destinations without consuming a chal
     contextIsolation: true,
     webSecurity: true
   })
-  expect(win.options.webPreferences?.partition).toMatch(/^ember-steam-/)
+  expect(win.options.webPreferences?.partition).toBe('persist:ember-steam')
   expect(win.options.webPreferences?.preload).toBeUndefined()
   expect(target).toMatch(/^http:\/\/127\.0\.0\.1:51864\/ember\/[0-9a-f-]{36}$/)
   expect(new URL(win.loaded).searchParams.get('openid.realm')).toBe(

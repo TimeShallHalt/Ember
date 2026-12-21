@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Browse Steam and Epic before connecting an account. Open product pages in a separate window that shares the corresponding Ember store session.
+- Sync owned Steam games without a Web API key. Reconnect once to establish a Steam Store session.
+- Customize game titles, tags and artwork from the library menu. Search now shares a row with window controls.
+- Import installed Heroic games with a known executable, including current Legendary profiles.
+- [Store plugins](STORE_PLUGINS.md) replace [AstralGames](ASTRALGAMES.md). Existing game files stay on disk.
+
 ## 2.22.5 — Ember
 
 - Ember now identifies local games and adds artwork, descriptions, IGN ratings where available, Linux compatibility reports and store disclosures about DRM. The bundled game database checks for updates daily.

@@ -1,3 +1,4 @@
+import type { GameEdits } from './engine'
 import { createContext, useContext } from 'react'
 import type {
   Account,
@@ -36,6 +37,8 @@ export type InstallState =
 export type ViewState = 'ready' | 'loading' | 'empty' | 'error' | 'offline'
 
 export interface EmberState {
+  edits: (game: GameSummary) => GameEdits | undefined
+  editGame: (game: GameSummary, edits: GameEdits) => void
   appUpdate?: AppUpdateState
   databaseUpdate?: DatabaseUpdateState
   localCandidates: EmberBridge['localCandidates']

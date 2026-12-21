@@ -221,7 +221,7 @@ function Catalog({
 
   return (
     <>
-      <GameShelf title="Installed" games={installed.slice(0, 20)} />
+      <GameShelf title="From your library" games={installed.slice(0, 20)} />
       <section aria-label="Browse games">
         <form
           className="emb-store__catalog"
@@ -284,6 +284,8 @@ function Storefront({ provider }: { provider?: ProviderId }) {
     accounts,
     status,
     refresh,
+    native,
+    toast,
     providerName,
     can,
     offline
@@ -314,12 +316,29 @@ function Storefront({ provider }: { provider?: ProviderId }) {
 
   return (
     <div className="emb-store">
+      {!provider &&
+        !accounts.some(
+          (a) => a.connected && a.capabilities.includes('library')
+        ) && <ConnectPanel />}
       {provider && (
         <header className="emb-store__header">
           <h2>
             <ProviderMark provider={provider} size={30} />
             {providerName(provider)}
           </h2>
+          {(provider === 'epic' || provider === 'steam') && (
+            <Button
+              variant="secondary"
+              disabled={offline}
+              onClick={() =>
+                native(
+                  provider === 'epic' ? 'browse-epic' : 'browse-steam'
+                ).catch(() => toast('Could not open the store.', true))
+              }
+            >
+              Open {providerName(provider)} Store
+            </Button>
+          )}
           <Link to={'/library?provider=' + provider}>
             View library <ArrowRight size={18} aria-hidden />
           </Link>
@@ -348,21 +367,22 @@ function Storefront({ provider }: { provider?: ProviderId }) {
       {data.slides.length > 0 ? (
         <HeroBanner games={data.slides} />
       ) : (
-        provider !== 'astral' && (
-          <EmptyState
-            icon={offline ? <WifiOff size={40} /> : <Shop size={40} />}
-            title={
-              offline ? 'No cached games available.' : 'No games available yet.'
-            }
-            action={
-              <Button variant="secondary" onClick={() => refresh(provider)}>
-                {provider ? 'Refresh store' : 'Refresh library'}
-              </Button>
-            }
-          />
-        )
+        <EmptyState
+          icon={offline ? <WifiOff size={40} /> : <Shop size={40} />}
+          title={
+            offline ? 'No cached games available.' : 'No games available yet.'
+          }
+          action={
+            <Button variant="secondary" onClick={() => refresh(provider)}>
+              {provider ? 'Refresh store' : 'Refresh library'}
+            </Button>
+          }
+        />
       )}
-      {store?.provider === 'astral' ? (
+      {store &&
+      (store.provider.startsWith('plugin-') ||
+        store.provider === 'steam' ||
+        store.provider === 'epic') ? (
         <Catalog
           account={store}
           games={data.games}
@@ -396,7 +416,7 @@ function Storefront({ provider }: { provider?: ProviderId }) {
                   <strong>{providerName(account.provider)}</strong>
                   <small>
                     {count.toLocaleString()} {count === 1 ? 'game' : 'games'}{' '}
-                    {account.provider === 'astral' ? 'installed' : 'owned'}
+                    owned
                   </small>
                 </span>
                 <span className="emb-store__browse">

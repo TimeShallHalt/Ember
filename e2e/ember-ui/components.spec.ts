@@ -139,3 +139,31 @@ test('store actions and detail tabs support keyboard activation', async ({
   await page.keyboard.press('Home')
   await expect(overview).toBeFocused()
 })
+
+test('game edits persist across reload and can be reset', async ({ page }) => {
+  await page.goto('/?demo=all#/library')
+  const original = page.getByRole('link', {
+    name: /^Hades II, Epic Games, Installed/
+  })
+  await original.click({ button: 'right' })
+  const edit = page.getByRole('menuitem', { name: 'Edit game info' })
+  await edit.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Title').fill('Hades Custom')
+  await dialog.getByLabel('Cover (3:4)').fill('http://example.com/cover.png')
+  const save = dialog.getByRole('button', { name: 'Save' })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('HTTPS')
+  await dialog.getByLabel('Cover (3:4)').fill('https://example.com/cover.png')
+  await save.click()
+  const renamed = page.getByRole('link', { name: /^Hades Custom, Epic Games/ })
+  await expect(renamed).toBeVisible()
+  await page.reload()
+  await renamed.click({ button: 'right' })
+  await edit.click()
+  await expect(dialog.getByLabel('Cover (3:4)')).toHaveValue(
+    'https://example.com/cover.png'
+  )
+  await dialog.getByRole('button', { name: 'Restore defaults' }).click()
+  await expect(original).toBeVisible()
+})

@@ -1,4 +1,6 @@
 const messages = {
+  session:
+    'Steam Store sign-in expired or changed. Sign in to the same account in the Steam Store window and sync again, or reconnect Steam.',
   key: 'Steam rejected your Web API key. Check the key in Settings under Integrations.',
   private:
     'Set your Steam profile and game details to public to import your owned games.',

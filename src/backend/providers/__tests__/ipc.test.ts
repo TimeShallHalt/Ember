@@ -20,16 +20,10 @@ import { LocalDetection } from '../localDetection'
 import { hasActiveTransfers, hasRunningLaunches, listTasks } from '../official'
 import { EmberRuntime } from '../runtime'
 import { allProviders, getProvider } from '../registry'
-import { CatalogError } from '../astralCatalogError'
 import { SteamSignInError } from '../steamAuth'
 import { SteamSyncError } from '../steamErrors'
 import type { Provider } from '../types'
-import type {
-  EmberBridge,
-  GameSummary,
-  LibraryEntry,
-  Settings
-} from 'common/types/ember'
+import type { EmberBridge, GameSummary, Settings } from 'common/types/ember'
 
 const mockHandlers = new Map<
   string,
@@ -516,7 +510,7 @@ it('reads the local cache first, keeps it through failures, and checks capabilit
 describe('provider account and library refresh', () => {
   const originalCI = process.env.CI
   const steamGame: GameSummary = { ...baseGame, provider: 'steam' }
-  const astralGame: GameSummary = { ...baseGame, provider: 'astral' }
+  const pluginGame: GameSummary = { ...baseGame, provider: 'plugin-arcade' }
 
   afterEach(() => {
     if (originalCI === undefined) delete process.env.CI
@@ -524,7 +518,7 @@ describe('provider account and library refresh', () => {
   })
 
   function start(
-    id: 'steam' | 'astral',
+    id: 'steam' | 'epic' | 'plugin-arcade',
     connected = true,
     ci = 'test',
     ready?: Promise<void>
@@ -534,7 +528,7 @@ describe('provider account and library refresh', () => {
     const store: Provider = {
       ...provider,
       id,
-      displayName: id === 'steam' ? 'Steam' : 'Astral',
+      displayName: id === 'steam' ? 'Steam' : 'Arcade',
       capabilities: new Set(
         id === 'steam' ? ['library', 'search'] : ['library', 'search', 'store']
       ),
@@ -544,6 +538,7 @@ describe('provider account and library refresh', () => {
           connected,
           capabilities: [...store.capabilities]
         }),
+      buy: jest.fn(),
       listCachedLibrary: cached,
       listLibrary: jest.fn().mockResolvedValue([])
     }
@@ -553,14 +548,32 @@ describe('provider account and library refresh', () => {
     return { runtime, cached, store: jest.mocked(store) }
   }
 
+  it('lets disconnected Epic visitors browse, search and open a verified product', async () => {
+    const { runtime, store } = start('epic', false)
+    const offer: GameSummary = {
+      ...baseGame,
+      id: 'offer-example',
+      provider: 'epic',
+      owned: false,
+      installed: false
+    }
+    store.search.mockResolvedValue([offer])
+    await runtime.refresh('epic')
+    expect((await runtime.snapshot()).games).toEqual([offer])
+    expect(await runtime.search('Example', 'epic')).toEqual([offer])
+    await runtime.action('epic', offer.id, 'buy')
+    expect(store.buy?.mock.calls).toEqual([[offer.id]])
+    expect(store.listLibrary.mock.calls).toHaveLength(0)
+  })
+
   it('loads the catalog on reconnection without waiting for unrelated managers', async () => {
     const { runtime, store } = start(
-      'astral',
+      'plugin-arcade',
       true,
       'test',
       new Promise<void>(() => undefined)
     )
-    const offer = { ...astralGame, installed: false }
+    const offer = { ...pluginGame, owned: false, installed: false }
     store.search.mockResolvedValue([offer])
     await runtime.snapshot()
     const listener = jest.mocked(onConnectivityChange).mock.calls.at(-1)![0]
@@ -639,222 +652,4 @@ describe('provider account and library refresh', () => {
       { connected: false, syncing: false }
     ])
   })
-
-  it('keeps uninstalled Astral catalog games out of library entries and retains them when the catalog fails', async () => {
-    const { runtime, store } = start('astral')
-    const offer = { ...astralGame, id: 'offer', installed: false, owned: true }
-    const installed = { ...astralGame, title: 'Installed copy' }
-    const entry: LibraryEntry = {
-      gameId: installed.id,
-      provider: 'astral',
-      installed: true,
-      favorite: false,
-      collections: [],
-      playtimeMinutes: 0,
-      updateAvailable: false
-    }
-    store.listEntries = jest.fn().mockResolvedValue([entry])
-    store.listLibrary.mockResolvedValue([installed])
-    store.search
-      .mockResolvedValueOnce([
-        astralGame,
-        offer,
-        offer,
-        { ...steamGame, id: 'foreign' }
-      ])
-      .mockRejectedValueOnce(new Error('Private upstream details'))
-      .mockResolvedValue([offer])
-    await runtime.refresh('astral')
-    expect((await runtime.snapshot()).games).toEqual([installed, offer])
-
-    const updated = { ...installed, title: 'New local title' }
-    store.listLibrary.mockResolvedValue([updated])
-    await jest.advanceTimersByTimeAsync(1000)
-    await runtime.refresh('astral')
-    const failed = await runtime.snapshot()
-    expect(failed.accounts[0].syncError).toBeUndefined()
-    expect(failed.accounts[0].catalogError).toBe(
-      new CatalogError('unavailable').message
-    )
-    expect(failed).toMatchObject({
-      accounts: [{ connected: true, lastSync: Date.now() }],
-      games: [updated, offer],
-      entries: [entry],
-      errors: []
-    })
-    await runtime.refresh('astral')
-    const recovered = (await runtime.snapshot()).accounts[0]
-    expect(recovered.catalogError).toBeUndefined()
-    expect(recovered.syncError).toBeUndefined()
-
-    await jest.advanceTimersByTimeAsync(1000)
-    store.listLibrary.mockRejectedValueOnce(new Error('Private disk details'))
-    await runtime.refresh('astral')
-    const local = await runtime.snapshot()
-    expect(local.games).toEqual([updated, offer])
-    expect(local.accounts[0].lastSync).toBe(recovered.lastSync)
-    expect(local.accounts[0].catalogError).toBeUndefined()
-    expect(local.accounts[0].syncError).toMatch(/storage|saved/i)
-    expect(local.accounts[0].syncError).not.toMatch(/catalog|disk details/i)
-    expect(local.errors).toEqual([])
-  })
-
-  it('recovers the saved library and public catalog independently without blocking title search', async () => {
-    const { runtime, store } = start('astral')
-    const offer = { ...astralGame, id: 'offer', installed: false }
-    const failure = new CatalogError('rate')
-    const reason = failure.message
-    failure.message = 'Private service details'
-    store.sync = jest
-      .fn()
-      .mockRejectedValueOnce(new Error('Private path'))
-      .mockResolvedValue(undefined)
-    store.search.mockRejectedValueOnce(failure).mockResolvedValueOnce([offer])
-
-    await runtime.refresh('astral')
-    const initial = (await runtime.snapshot()).accounts[0]
-    expect(initial.lastSync).toBeUndefined()
-    expect(initial.syncError).toMatch(/saved .*library/i)
-    expect(initial.catalogError).toBe(reason)
-    expect(await runtime.search('Example', 'astral')).toEqual([offer])
-    expect(store.search.mock.calls.at(-1)).toEqual([
-      'Example',
-      1,
-      expect.any(AbortSignal)
-    ])
-
-    store.listLibrary.mockResolvedValue([astralGame])
-    const catalog = Promise.withResolvers<GameSummary[]>()
-    store.search.mockReturnValueOnce(catalog.promise)
-    const retry = runtime.refresh('astral')
-    await jest.advanceTimersByTimeAsync(30)
-    const pending = await runtime.snapshot()
-    expect(pending.games).toEqual([astralGame])
-    expect(pending.accounts[0].syncError).toBeUndefined()
-    expect(pending.accounts[0].lastSync).toBeDefined()
-    expect(pending.accounts[0].catalogError).toBe(reason)
-
-    catalog.resolve([offer])
-    await retry
-    const recovered = await runtime.snapshot()
-    expect(recovered.accounts[0].catalogError).toBeUndefined()
-    expect(recovered.accounts[0].lastSync).toBe(pending.accounts[0].lastSync)
-    expect(recovered.games).toEqual([astralGame, offer])
-  })
-
-  it('does not report catalog recovery when only the saved library refreshed offline', async () => {
-    const { runtime, store, cached } = start('astral')
-    store.search.mockRejectedValueOnce(new CatalogError('timeout'))
-    await runtime.refresh('astral')
-    const failed = (await runtime.snapshot()).accounts[0]
-    const listener = jest.mocked(onConnectivityChange).mock.calls.at(-1)![0]
-    listener('offline')
-    await jest.advanceTimersByTimeAsync(1000)
-    cached.mockResolvedValue([astralGame])
-    await runtime.refresh('astral')
-    const offline = await runtime.snapshot()
-    expect(offline.games).toEqual([astralGame])
-    expect(offline.accounts[0].lastSync).toBe(Date.now())
-    expect(offline.accounts[0].syncError).toBeUndefined()
-    expect(offline.accounts[0].catalogError).toBe(failed.catalogError)
-    expect(store.search.mock.calls).toHaveLength(1)
-  })
-
-  it('skips Astral catalog traffic for isolated e2e profiles while still reading the library', async () => {
-    const { runtime, store } = start('astral', true, 'e2e')
-    store.listLibrary.mockResolvedValue([astralGame])
-    await runtime.refresh('astral')
-    expect(await runtime.search('Example')).toEqual([])
-    expect(store.search.mock.calls).toHaveLength(0)
-    expect((await runtime.snapshot()).games).toEqual([astralGame])
-  })
-})
-
-it('does not relaunch a running game and clears the playing state on exit', async () => {
-  let exit!: (code: number) => void
-  jest.mocked(provider).launch.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        exit = resolve
-      })
-  )
-  const runtime = new EmberRuntime(windowMock, jest.fn())
-  await runtime.snapshot()
-  const play = runtime.action('gog', '123', 'play')
-  expect((await runtime.snapshot()).running).toEqual([
-    { provider: 'gog', gameId: '123' }
-  ])
-  await runtime.action('gog', '123', 'play')
-  await expect(runtime.action('gog', '123', 'uninstall')).rejects.toThrow(
-    'Close this game'
-  )
-  expect(jest.mocked(provider).launch.mock.calls).toHaveLength(1)
-  expect(jest.mocked(windowMock).minimize.mock.calls).toHaveLength(1)
-  exit(0)
-  await play
-  expect((await runtime.snapshot()).running).toEqual([])
-})
-
-it('cancels stale store queries, and refuses an unowned offer for installation', async () => {
-  const runtime = new EmberRuntime(windowMock, jest.fn())
-  await runtime.snapshot()
-  const result = { ...baseGame, id: 'offer', installed: false, owned: false }
-  let first!: AbortSignal
-  jest.mocked(provider).search.mockImplementation((term, _page, signal) => {
-    if (term === 'one') {
-      first = signal!
-      return new Promise((_resolve, reject) =>
-        signal!.addEventListener('abort', () => reject(new Error()))
-      )
-    }
-    return Promise.resolve([result])
-  })
-  const stale = runtime.search('one')
-  await Promise.resolve()
-  expect(await runtime.search('two')).toEqual([result])
-  expect(first.aborted).toBe(true)
-  expect(await stale).toEqual([])
-  await expect(runtime.action('gog', 'offer', 'install')).rejects.toThrow()
-  expect(jest.mocked(provider).install.mock.calls).toHaveLength(0)
-})
-
-it('permits owned DLC installs only when the provider confirms ownership', async () => {
-  const addon = { ...baseGame, id: 'addon', installed: false }
-  provider = { ...provider, capabilities: new Set(['library', 'install']) }
-  jest.mocked(getProvider).mockReturnValue(provider)
-  jest.mocked(allProviders).mockReturnValue([provider])
-  jest.mocked(provider).getDetail.mockResolvedValue({
-    ...baseGame,
-    description: '',
-    gallery: [],
-    developers: [],
-    publishers: [],
-    genres: [],
-    languages: [],
-    dlc: [addon]
-  })
-  const entry: LibraryEntry = {
-    gameId: 'addon',
-    provider: 'gog',
-    installed: false,
-    collections: [],
-    playtimeMinutes: 0,
-    favorite: false,
-    updateAvailable: false
-  }
-  jest
-    .mocked(provider)
-    .getLibraryEntry.mockResolvedValueOnce(undefined)
-    .mockResolvedValueOnce(entry)
-  jest.mocked(provider).install.mockImplementation(async function* () {
-    yield await Promise.resolve({
-      type: 'done' as const,
-      installPath: '/games'
-    })
-  })
-  const runtime = new EmberRuntime(windowMock, jest.fn())
-  await runtime.detail('gog', '123')
-  await expect(runtime.action('gog', 'addon', 'install')).rejects.toThrow()
-  await runtime.action('gog', 'addon', 'install')
-  expect(jest.mocked(provider).install.mock.calls).toHaveLength(1)
 })

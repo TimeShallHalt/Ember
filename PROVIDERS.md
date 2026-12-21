@@ -1,5 +1,7 @@
 # Ember providers
 
+See [Store plugins](STORE_PLUGINS.md) to add a catalog and [AstralGames](ASTRALGAMES.md) for the retired integration.
+
 Ember registers providers once in the Electron main process. The renderer receives normalized account, library, detail and download records through the typed preload bridge. No renderer code imports a store manager.
 
 | ID       | Source                                        | Supported operations                                                                     |
@@ -7,8 +9,7 @@ Ember registers providers once in the Electron main process. The renderer receiv
 | `epic`   | Legendary                                     | Library, store, search, install, update, launch, uninstall and cloud saves               |
 | `gog`    | GOG manager                                   | Library, store, search, install, update, launch, uninstall, cloud saves and achievements |
 | `amazon` | Nile                                          | Library, search, install, update, launch and uninstall                                   |
-| `steam`  | Steam OpenID, owned games and local discovery | Library, search and launch via the Steam client                                          |
-| `astral` | AstralGames public catalogue and peer mirrors | Library, search, install, launch and uninstall                                           |
+| `steam`  | Steam OpenID, owned games and local discovery | Library, store, search and launch via the Steam client                                          |
 | `local`  | Sideload manager                              | Search, add, launch and remove a library entry. Removal preserves the game's files.      |
 
 The pinned release has no itch.io or Humble account manager. Their reserved IDs are available in test fixtures. No production adapter simulates these accounts.
@@ -18,7 +19,7 @@ The pinned release has no itch.io or Humble account manager. Their reserved IDs 
 1. [Shared contracts](src/common/types/ember.ts) define public records. A game key combines the provider ID and that provider's game ID. Keep credentials, session data and raw manager objects in the main process.
 2. [The provider interface](src/backend/providers/types.ts) defines the required operations. The [registry](src/backend/providers/registry.ts) rejects duplicate and unknown IDs. [Built-in registration](src/backend/providers/official.ts) constructs adapters at startup.
 3. [The runtime](src/backend/providers/runtime.ts) reads account state and cached libraries first. For a connected provider it then refreshes data in the background. The optional `listCachedLibrary()` avoids network access at startup. The optional `listEntries()` supplies all installation records in one pass.
-4. `search('', 1)` returns featured products for a provider with the `store` capability. Searches can accept an abort signal. Epic and GOG use their public catalogues and derive their product links from validated store slugs. The main process opens the selected store in an isolated Electron window. The customer completes checkout on that store's site. Sync the library after purchase.
+4. `search('', 1)` returns featured products for a provider with the `store` capability. Searches can accept an abort signal. Steam builds product URLs from numeric app IDs. Epic and GOG use their public catalogues and derive their product links from validated store slugs. The main process opens the selected store in an isolated Electron window. The customer completes checkout on that store's site. Sync the library after purchase.
 5. Managers own installation, launch and removal. [The queue bridge](src/backend/providers/officialQueue.ts) translates manager progress, handles pause, resume, cancellation and ordering, and yields `InstallEvent` records. The queue can use independent stores concurrently. It allows one active worker per manager because workers share writable store data. The external helpers have no shared bandwidth limiter.
 6. The shell builds its actions from each account's capabilities. The runtime checks capabilities again and restricts game actions to known IDs. A store result never grants ownership.
 

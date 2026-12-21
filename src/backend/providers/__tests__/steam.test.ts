@@ -9,7 +9,14 @@ import { createSteamProvider, hasSteamKey, saveSteamKey } from '../steam'
 import { SteamSyncError, steamSyncMessage } from '../steamErrors'
 import { readData, saveData } from '../steamStorage'
 
+jest.mock('../storeWindow', () => ({ openStoreWindow: jest.fn() }))
+const mockSession = {
+  cookies: { get: jest.fn() },
+  fetch: jest.fn(),
+  clearStorageData: jest.fn()
+}
 jest.mock('electron', () => ({
+  session: { fromPartition: () => mockSession },
   app: { getPath: jest.fn() },
   shell: { openExternal: jest.fn() },
   safeStorage: {
@@ -219,6 +226,42 @@ describe('Local Steam files and Web API', () => {
     playtimeMinutes: 0
   }
 
+  it('imports uninstalled games without a key and rejects a changed account', async () => {
+    const provider = createSteamProvider()
+    jest.spyOn(library, 'scanSteamGames').mockResolvedValue([installed])
+    await saveData('account.json', { steamId, games: [] })
+    mockSession.cookies.get.mockResolvedValue([
+      { value: steamId + '%7C%7Cexample' }
+    ])
+    mockSession.fetch.mockResolvedValueOnce(
+      Response.json({ rgOwnedApps: [620, 4000, 101], rgOwnedPackages: [987] })
+    )
+    const request = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      Response.json({
+        response: {
+          store_items: [
+            { id: 620, name: 'Portal 2', type: 0 },
+            { id: 4000, name: 'Demo', type: 0 },
+            { id: 101, name: 'DLC', type: 4 }
+          ]
+        }
+      })
+    )
+    const games = await provider.listLibrary()
+    expect(games).toMatchObject([
+      { id: '620', installed: true, owned: true },
+      { id: '4000', installed: false, owned: true, title: 'Demo' }
+    ])
+    expect(request).toHaveBeenCalledTimes(1)
+    mockSession.cookies.get.mockResolvedValue([
+      { value: '76561198012345679%7C%7Cexample' }
+    ])
+    await expect(provider.listLibrary()).rejects.toMatchObject({
+      reason: 'session'
+    })
+    expect(await provider.listCachedLibrary?.()).toEqual(games)
+  })
+
   it('merges by app ID, keeps the key out of URLs, caches offline and forgets remote data on disconnect', async () => {
     jest.spyOn(auth, 'signInToSteam').mockResolvedValue(steamId)
     jest.spyOn(library, 'scanSteamGames').mockResolvedValue([installed])
@@ -242,9 +285,10 @@ describe('Local Steam files and Web API', () => {
       .mockRejectedValue(new Error('Offline'))
     const provider = createSteamProvider()
     await provider.authenticate()
-    expect(await provider.listLibrary()).toMatchObject([
-      { id: '620', installed: true, owned: false }
-    ])
+    mockSession.cookies.get.mockResolvedValue([])
+    await expect(provider.listLibrary()).rejects.toMatchObject({
+      reason: 'session'
+    })
     expect(network).not.toHaveBeenCalled()
     await saveSteamKey(exampleKey)
     const games = await provider.listLibrary()
@@ -451,7 +495,9 @@ describe('Local Steam files and Web API', () => {
     changed.message = exampleKey
     expect(steamSyncMessage(changed)).not.toContain(exampleKey)
     expect(await readData('account.json')).toEqual(goodCache)
-    expect(await provider.search('Saved')).toMatchObject([{ id: '10' }])
+    expect(await provider.search('Saved')).toContainEqual(
+      expect.objectContaining({ id: '10' })
+    )
   })
 
   function delayedRequest() {
@@ -516,7 +562,9 @@ describe('Local Steam files and Web API', () => {
     finish(Response.json({ response: { games: [{ appid: 99 }] } }))
     await expect(old).resolves.toMatchObject([{ id: '620', owned: false }])
     expect(await readData('account.json')).toEqual({ steamId: next, games: [] })
-    expect(await provider.search('Saved')).toEqual([])
+    expect(await provider.listCachedLibrary?.()).toMatchObject([
+      { id: '620', owned: false, title: 'Local' }
+    ])
   })
 
   it('keeps the latest sync when requests complete out of order', async () => {

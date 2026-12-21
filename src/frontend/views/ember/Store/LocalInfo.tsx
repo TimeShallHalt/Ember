@@ -247,7 +247,13 @@ function MatchDialog({
   )
 }
 
-export function LocalInfo({ game }: { game: LocalGame }) {
+export function LocalInfo({
+  game,
+  readOnly = false
+}: {
+  game: LocalGame
+  readOnly?: boolean
+}) {
   const { offline, settings, localMatch } = useEmber()
   const [editing, setEditing] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -277,6 +283,22 @@ export function LocalInfo({ game }: { game: LocalGame }) {
 
   const unavailable = error || info?.status === 'error'
   const showCached = match && (!canSearch || unavailable)
+  if (readOnly) {
+    if (!info?.match) return null
+    return (
+      <section className="emb-local" aria-labelledby={heading}>
+        <header className="emb-local__head">
+          <h2 id={heading}>Game information</h2>
+        </header>
+        <Evidence info={info} />
+        <p>
+          {stores[info.match.source]} store listing. Linux compatibility comes
+          from Steam and ProtonDB; DRM status comes from the publisher&rsquo;s
+          Steam notice.
+        </p>
+      </section>
+    )
+  }
   return (
     <section className="emb-local" aria-labelledby={heading}>
       <header className="emb-local__head">

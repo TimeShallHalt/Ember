@@ -29,7 +29,4 @@ export const Itch: Story = { args: { provider: 'itchio', label: 'itch.io' } }
 export const Humble: Story = {
   args: { provider: 'humble', label: 'Humble Bundle' }
 }
-export const Astral: Story = {
-  args: { provider: 'astral', label: 'AstralGames' }
-}
 export const Local: Story = { args: { provider: 'local', label: 'Local' } }

@@ -257,7 +257,12 @@ export function EmberProvider({
         clear()
         onRetry?.()
         const message = 'This store is unreachable right now.'
-        if (provider && provider !== 'steam' && provider !== 'astral')
+        if (
+          provider &&
+          provider !== 'steam' &&
+          provider !== 'epic' &&
+          !provider.startsWith('plugin-')
+        )
           return report(bridge.refresh(provider), message)
         // Account sync failures are reported inline. A rejected IPC call can
         // contain sensitive details, including when refreshing every account.
@@ -323,6 +328,15 @@ export function EmberProvider({
   const state: EmberState = {
     ...library,
     ...services,
+    edits: (game) => prefs.edits?.[gameKey(game)],
+    editGame(game, patch) {
+      setPrefs((previous) => {
+        const edits = { ...previous.edits }
+        if (Object.keys(patch).length) edits[gameKey(game)] = patch
+        else delete edits[gameKey(game)]
+        return { ...previous, edits }
+      })
+    },
     appUpdate: data.appUpdate,
     databaseUpdate: data.databaseUpdate,
     primary,
