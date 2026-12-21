@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## preview-v2.3
 
 - Browse Steam and Epic before connecting an account. Open product pages in a separate window that shares the corresponding Ember store session.
 - Sync owned Steam games without a Web API key. Reconnect once to establish a Steam Store session.
